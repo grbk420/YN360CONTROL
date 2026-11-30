@@ -1577,6 +1577,39 @@ public class MainActivity extends Activity {
             new StudioPresetPanel.Entry("◉ POLICE","niebieski / czerwony",0xFF8FAAFF,
                 ()->launchPreset(LampEffects.Kind.POLICE,"Police",selectedMask(),170,48))
         );
+        StudioPresetPanel.insert(this,R.id.catDualBody,
+            "🧪 PIXEL LAB • EKSPERYMENT",
+            "Nie są to osobne piksele. Testuje grupy RGB, ciepłych i chłodnych LED. "
+                +"Zmiany kanałów mogą nie być płynne na wszystkich YN360.",
+            new StudioPresetPanel.Entry("✦ GROUP SCAN","RGB → ciepłe → zimne",0xFF63D9DB,
+                ()->launchPreset(LampEffects.Kind.GROUP_SCAN,
+                    "Group Scan (3 grupy)",selectedMask(),130,24)),
+            new StudioPresetPanel.Entry("⌕ MAPA BLE","bezpieczny odczyt GATT",0xFFB4A1FF,
+                ()->showPixelCapabilityReport())
+        );
+    }
+
+    /**
+     * Pixel Lab never guesses hidden BLE packets. Only established RGB/CCT
+     * opcodes are used for the optical test; capability mapping is read-only.
+     */
+    private void showPixelCapabilityReport(){
+        String report="YN360 PIXEL LAB • PASYWNA MAPA BLUETOOTH\n\n"
+            +"LAMPA 1\n"+light1.gattCapabilityReport()
+            +"\n\nLAMPA 2\n"+light2.gattCapabilityReport()
+            +"\n\nTo jest mapa kanałów Bluetooth, nie dowód na sterowanie każdą diodą.";
+        new AlertDialog.Builder(this)
+            .setTitle("Pixel Lab • mapa GATT")
+            .setMessage(report)
+            .setPositiveButton("Kopiuj raport",(dialog,which)->{
+                android.content.ClipboardManager cm=
+                    (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData.newPlainText(
+                    "YN360 Pixel Lab GATT",report));
+                Toast.makeText(this,"Raport skopiowany",Toast.LENGTH_SHORT).show();
+            })
+            .setNegativeButton("Zamknij",null)
+            .show();
     }
 
     private static final String[] ROOM_NAMES={"Wieczór","Kino","Relaks","Noc"};
