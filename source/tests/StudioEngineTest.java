@@ -102,6 +102,18 @@ public class StudioEngineTest {
     check(monitor.report(4100).contains("brak RX"),"late RX");
     monitor.controlWrite(null,4300);check(monitor.report(4400).contains("brak ostatniej"),"non-RGB invalidation");
     monitor.clear();check(monitor.report(10000).contains("brak ostatniej"),"disconnect clears");
+    DarkLabEngine.Room room=new DarkLabEngine.Room(0xff8000,0x0040ff,50,25);
+    check(room.frame(0).r==127&&room.frame(0).g==64&&room.frame(0).b==0,"room L1 independent");
+    check(room.frame(1).r==0&&room.frame(1).g==16&&room.frame(1).b==63,"room L2 independent");
+    check(new DarkLabEngine.Room(0xffffff,0xffffff,0,500).frame(0).r==0,"room zero");
+    DarkLabEngine.Flash flash=new DarkLabEngine.Flash(0xff0000,0x0000ff,50,120,0x55,0xaa,0);
+    StudioEngine.Program fp=StudioEngine.Program.flash(flash);
+    check(fp.frame(0,250,0).r==127&&fp.frame(1,250,0).b<20,"flash first beat L1");
+    check(fp.frame(1,750,0).b==127&&fp.frame(0,750,0).r<20,"flash second beat L2");
+    check(fp.frame(0,4250,0).r==127&&!fp.finished(100000),"8-step wrap");
+    DarkLabEngine.Flash limited=new DarkLabEngine.Flash(0xffffff,0xffffff,100,500,0xff,0xff,1);
+    check(limited.bpm==120&&limited.brightness==65,"flash limits");
+    check(limited.frame(0,250).r<=165&&limited.frame(0,0).r<30,"peak and background");
     System.out.println("Studio Engine tests passed");
   }
 }
