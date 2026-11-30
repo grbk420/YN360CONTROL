@@ -301,6 +301,14 @@ public class BleLightController {
         write(packet);
     }
 
+    /** Frame animation of the two white LED populations; never persisted. */
+    public void sceneWhite(int cool,int warm){
+        if(!userEnabled)return;
+        byte[] packet=new byte[]{(byte)0xAE,(byte)0xAA,(byte)whiteChannel,
+            (byte)clamp99(cool),(byte)clamp99(warm),0x56};
+        write(packet);
+    }
+
     public void rgb(int r,int g,int b){
         if(!userEnabled)return;
         int rr=clamp255(r),gg=clamp255(g),bb=clamp255(b);
