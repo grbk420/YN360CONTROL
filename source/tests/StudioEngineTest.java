@@ -39,19 +39,38 @@ public class StudioEngineTest {
       check(!f.white&&f.r==expected[i][0]&&f.g==expected[i][1]&&f.b==expected[i][2],"probe step "+i);
     }
     check(!probe.finished(20999)&&probe.finished(21000)&&probe.frame(0,21000,0).b==128,"probe duration");
-    Yn360RgbFeedback.Channels rx=Yn360RgbFeedback.parse(new byte[]{(byte)0xf0,(byte)0xa1,0x49,0x2e,0x2e,0,0x5a,0});
-    check(rx!=null&&rx.r==73&&rx.g==46&&rx.b==46&&rx.dominant().equals("R"),"red observation");
-    check(Yn360RgbFeedback.parse(new byte[]{(byte)0xf0,(byte)0xa1,0x2d,0x31,0x3e,0,0x5a,0}).dominant().equals("B"),"blue observation");
-    check(Yn360RgbFeedback.parse(new byte[]{(byte)0xf0,(byte)0xa1,0x2e,0x41,0x32,0,0x5a,0}).dominant().equals("G"),"green observation");
+    StudioEngine.Program profile=new StudioEngine.Program(StudioEngine.Mode.RGB_PROFILE,null,false,1000,0,0,0,100,0);
+    int[] levels={16,32,64,128,192,255};
+    check(profile.isRgbProbe()&&profile.probeSteps()==23&&profile.durationMs==46000,"full profile");
+    for(int c=0;c<3;c++)for(int i=0;i<levels.length;i++){
+      StudioEngine.Frame f=profile.frame(0,(1+c*6+i)*2000,0);
+      check(!f.white&&f.r==(c==0?levels[i]:0)&&f.g==(c==1?levels[i]:0)&&f.b==(c==2?levels[i]:0),"profile channel "+c+" "+i);
+    }
+    int[][] mixes={{64,128,32},{32,64,128},{128,32,64},{64,64,64}};
+    for(int i=0;i<4;i++){StudioEngine.Frame f=profile.frame(1,(19+i)*2000,0);
+      check(f.r==mixes[i][0]&&f.g==mixes[i][1]&&f.b==mixes[i][2],"profile mixture "+i);}
+    check(profile.finished(46000)&&!profile.finished(45999)&&profile.frame(0,46000,0).r==64,"full duration");
+    int[][] raw={{0,0,0},{63,0,0},{80,0,0},{0,0,58},{0,0,71},{0,56,0},{0,70,0},
+                 {0,0,0},{60,0,0},{77,0,0},{0,0,57},{0,0,70},{0,57,0},{0,71,0}};
+    String[] dominant={"zero","R","R","G","G","B","B"};
+    for(int i=0;i<raw.length;i++){
+      Yn360RgbFeedback.Channels v=Yn360RgbFeedback.parse(new byte[]{(byte)0xf0,(byte)0xa1,(byte)raw[i][0],(byte)raw[i][1],(byte)raw[i][2],0,0x5a,0});
+      check(v.r==raw[i][0]&&v.g==raw[i][2]&&v.b==raw[i][1]&&v.dominant().equals(dominant[i%7]),"controlled sample "+i);
+    }
+    Yn360RgbFeedback.Channels rx=Yn360RgbFeedback.parse(new byte[]{(byte)0xf0,(byte)0xa1,10,(byte)255,(byte)128,0,0x5a,0});
+    check(rx.r==10&&rx.g==128&&rx.b==255&&rx.rawOrder().equals("0A FF 80"),"unsigned mixed RX order");
+    Yn360RgbFeedback.Channels tx=Yn360RgbFeedback.command(new byte[]{(byte)0xae,(byte)0xa1,10,(byte)255,(byte)128,0x56});
+    check(tx.r==10&&tx.g==255&&tx.b==128,"TX order unchanged");
     check(Yn360RgbFeedback.parse(new byte[]{(byte)0xf0,(byte)0xa1,0,0,0,0,0x5a,1})==null,"unknown suffix is raw");
     check(Yn360RgbFeedback.parse(Yn360Status.query())==null,"not RGB feedback");
     Yn360RgbFeedback.Capture capture=new Yn360RgbFeedback.Capture();
-    capture.begin(100);capture.receive(rx,110);
-    capture.transmit(Yn360RgbFeedback.command(new byte[]{(byte)0xae,(byte)0xa1,64,0,0,0x56}),200);
-    capture.receive(rx,240);capture.finish(310,false);capture.receive(rx,320);
+    capture.begin(100,"test",3);capture.receive(rx,110);
+    capture.transmit(tx,200);capture.receive(rx,240);capture.receive(rx,250);
+    capture.transmit(tx,260);capture.transmit(tx,270);capture.receive(rx,330);
+    capture.finish(340,false);capture.receive(rx,350);
     String log=capture.report(400);
-    check(log.contains("przerwany")&&log.contains("TX: 1")&&log.contains("RX F0 A1: 2")&&log.contains("40 ms wcześniej")&&log.contains("brak wcześniejszego TX"),"ordered capture");
-    capture.begin(500);check(capture.report(501).contains("Brak rozpoznanych"),"empty feedback");
+    check(log.contains("przerwany")&&log.contains("TX: 3/3")&&log.contains("RX F0 A1: 4")&&log.contains("40 ms wcześniej")&&log.contains("brak wcześniejszego TX")&&log.contains("końcem: 2/3")&&log.contains("min 40 / śr. 50 / max 60 ms"),"ordered capture");
+    capture.begin(500,"test",3);check(capture.report(501).contains("Brak rozpoznanych"),"empty feedback");
     System.out.println("Studio Engine tests passed");
   }
 }

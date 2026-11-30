@@ -145,7 +145,7 @@ public final class LampEffects {
         stop(active);
         Session session=new Session(Kind.STUDIO_PROGRAM,active,255,50,0,0,0);
         session.program=program;
-        for(int i=0;i<2;i++)if((active&(1<<i))!=0){owner[i]=session;lamps[i].setAdaptivePacing(true);if(program.mode==StudioEngine.Mode.RGB_PROBE)lamps[i].beginRgbProbe();}
+        for(int i=0;i<2;i++)if((active&(1<<i))!=0){owner[i]=session;lamps[i].setAdaptivePacing(true);if(program.isRgbProbe())lamps[i].beginRgbProbe(program.probeName(),program.probeSteps());}
         handler.post(session);
         return active;
     }

@@ -40,17 +40,17 @@ jobs:
       - name: Upload stable APK
         uses: actions/upload-artifact@v4
         with:
-          name: YN360-Control-v1.20-final
+          name: YN360-Control-v1.21-final
           path: source/app/build/outputs/apk/release/app-release.apk
-      - name: Publish FINAL v1.20 APK
+      - name: Publish FINAL v1.21 APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp source/app/build/outputs/apk/release/app-release.apk YN360-Control-v1.20.apk
-          if gh release view v1.20.0 >/dev/null 2>&1; then
-            gh release upload v1.20.0 YN360-Control-v1.20.apk --clobber
+          cp source/app/build/outputs/apk/release/app-release.apk YN360-Control-v1.21.apk
+          if gh release view v1.21.0 >/dev/null 2>&1; then
+            gh release upload v1.21.0 YN360-Control-v1.21.apk --clobber
           else
-            gh release create v1.20.0 YN360-Control-v1.20.apk \
-              --title "YN360 Control FINAL v1.20" \
-              --notes "Dark Studio v1.20: passive F0 A1 channel observations, 21-second controlled RGB Lab sequence and chronological per-lamp TX/RX logs. No new lamp opcodes. RGB semantics remain experimental. Existing modes, signing and settings preserved."
+            gh release create v1.21.0 YN360-Control-v1.21.apk \
+              --title "YN360 Control FINAL v1.21" \
+              --notes "Dark Studio v1.21: corrected F0 A1 receive channel order R-B-G based on 14 controlled physical observations, raw-byte logs, first-RX timing statistics, and optional full 46-second RGB profile. Transmit protocol unchanged. RGB semantics remain experimental. Existing modes, signing and settings preserved."
           fi

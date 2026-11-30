@@ -31,14 +31,14 @@ public class BleLightController {
     private Yn360RgbFeedback.Channels rgbObserved,lastRgbTx;
     private long rgbObservedAt,rgbTxAt;
     private final Yn360RgbFeedback.Capture rgbCapture=new Yn360RgbFeedback.Capture();
-    public synchronized void beginRgbProbe(){rgbCapture.begin(SystemClock.elapsedRealtime());}
+    public synchronized void beginRgbProbe(String profile,int steps){rgbCapture.begin(SystemClock.elapsedRealtime(),profile,steps);}
     public synchronized void endRgbProbe(boolean completed){rgbCapture.finish(SystemClock.elapsedRealtime(),completed);}
     public synchronized String rgbProbeReport(){return rgbCapture.report(SystemClock.elapsedRealtime());}
     private void clearRgbObservation(){endRgbProbe(false);rgbObserved=null;lastRgbTx=null;rgbObservedAt=rgbTxAt=0;}
     private String rgbObservationLine(){
         long now=SystemClock.elapsedRealtime();
         String rx=rgbObserved==null?"F0 A1: brak rozpoznanego odczytu":
-            "F0 A1 (hipoteza RGB): "+rgbObserved.values()+" • "+rgbObserved.dominant()+" • "+Math.max(0,(now-rgbObservedAt)/1000)+" s temu";
+            "F0 A1 (mapa RBG → RGB): "+rgbObserved.values()+" • "+rgbObserved.dominant()+" • raw "+rgbObserved.rawOrder()+" • "+Math.max(0,(now-rgbObservedAt)/1000)+" s temu";
         String tx=lastRgbTx==null?"Ostatni TX RGB: brak":
             "Ostatni TX RGB (przyjęty przez Android): "+lastRgbTx.values()+" • "+Math.max(0,(now-rgbTxAt)/1000)+" s temu";
         return rx+"\n"+tx;
