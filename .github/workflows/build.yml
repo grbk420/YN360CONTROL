@@ -52,5 +52,5 @@ jobs:
           else
             gh release create v1.19.0 YN360-Control-v1.19.apk \
               --title "YN360 Control FINAL v1.19" \
-              --notes "Dark Studio v1.19: adaptive BLE pacing and diagnostics, five DJ LIVE genre profiles with BPM and three-band analysis, DUO Pro, saved multi-step Scene Creator and Adaptive Lighting. Existing modes, signing and settings preserved. Physical lamp testing required."
+              --notes "Dark Studio v1.19: adaptive BLE pacing, original protocol status query and diagnostics, five DJ LIVE genre profiles with BPM and three-band analysis, DUO Pro, saved multi-step Scene Creator and Adaptive Lighting. Existing modes, signing and settings preserved. Physical lamp testing required."
           fi

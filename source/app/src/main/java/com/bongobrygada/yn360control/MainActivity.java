@@ -1632,11 +1632,24 @@ public class MainActivity extends Activity {
         String transport=(a==0||b==0)?"brak wspólnych danych":Math.abs(a-b)+" ms (ostatnie żądania, nie optyczny sync)";
         String report="L1\n"+light1.performanceReport()+"\n\nL2\n"+light2.performanceReport()+
             "\n\nOdstęp ostatnich przyjętych zapisów: "+transport+
-            "\nACK mierzy Bluetooth, nie reakcję diod. AA63 jest tylko obserwowane; bez interpretacji nieznanych danych. Nie wysyłamy nieudokumentowanych poleceń.";
+            "\nACK mierzy Bluetooth, nie reakcję diod. Odczyt stanu AE33 z oryginalnej aplikacji dotyczy bieli i numeru kanału, nie baterii/RGB. Nieznane ramki pozostają surowe.";
         new AlertDialog.Builder(this).setTitle("BLE Performance • raport").setMessage(report)
             .setPositiveButton("Kopiuj",(d,w)->{android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("YN360 BLE Performance",report));})
+            .setNeutralButton("Odczytaj stan",(d,w)->requestLampStatus())
             .setNegativeButton("Zamknij",null).show();
+    }
+    private void requestLampStatus(){
+        int mask=selectedMask();
+        if(lampEffects.hasActive(mask)||(lightingSession.music.getMask()&mask)!=0){
+            Toast.makeText(this,"Najpierw zatrzymaj efekt wybranej lampy",Toast.LENGTH_LONG).show();return;
+        }
+        boolean sent=false;
+        if((mask&1)!=0)sent|=light1.requestDeviceStatus();
+        if((mask&2)!=0)sent|=light2.requestDeviceStatus();
+        if(!sent){Toast.makeText(this,"Brak kanału powiadomień AA63 na wybranych lampach",Toast.LENGTH_LONG).show();return;}
+        Toast.makeText(this,"Odczyt stanu z oryginalnego protokołu…",Toast.LENGTH_SHORT).show();
+        ui.postDelayed(()->{if(!isFinishing()&&!isDestroyed())showPerformance();},1800);
     }
 
     /**

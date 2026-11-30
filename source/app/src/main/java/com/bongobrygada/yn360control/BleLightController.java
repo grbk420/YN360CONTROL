@@ -24,6 +24,9 @@ public class BleLightController {
     private int notificationCount=0;
     private String notificationLog="Brak powiadomień";
     private boolean notificationReady=false;
+    private Yn360Status observedStatus;
+    private long observedAt=0;
+    private boolean querySent=false;
     private byte[] lastSceneFrame;
     public synchronized void setAdaptivePacing(boolean enabled){
         if(adaptivePacing!=enabled){adaptivePacing=enabled;paceMs=145;stableWrites=0;lastSceneFrame=null;}
@@ -34,6 +37,17 @@ public class BleLightController {
         paceMs=145;stableWrites=0;lastSceneFrame=null;lastAcceptedAt=0;
     }
     public synchronized long lastAcceptedTimestamp(){return lastAcceptedAt;}
+    /** Query only on explicit request; does not alter the user's power gate or lamp settings. */
+    public synchronized boolean requestDeviceStatus(){
+        if(!ready||!notificationReady||send==null)return false;
+        querySent=true;observedStatus=null;observedAt=0;
+        writeMode(Yn360Status.query());return true;
+    }
+    private String observedStatusLine(){
+        if(observedStatus==null)return querySent?"Stan bieli: brak poprawnej odpowiedzi na zapytanie":"Stan bieli: naciśnij Odczytaj stan";
+        return "Stan bieli zgłoszony przez lampę: "+(observedStatus.whiteOn?"ON":"OFF")+" • CH "+observedStatus.channel+
+            " • zimna "+observedStatus.cool+"/99 • ciepła "+observedStatus.warm+"/99 • "+Math.max(0,(SystemClock.elapsedRealtime()-observedAt)/1000)+" s temu";
+    }
     public synchronized String performanceReport(){
         long span=lastAcceptedAt-firstAcceptedAt;
         double hz=measuredAccepted>1&&span>0?(measuredAccepted-1)*1000d/span:0;
@@ -41,7 +55,7 @@ public class BleLightController {
             "Tryb: %s • odstęp: %d ms\nPrzyjęte przez Android: %d • %.1f ramek/s\nBłędy: %d • timeout ACK: %d • pominięte stare ramki: %d\nŚredni czas ACK: %s\nAA63: %s • %d powiadomień\n%s",
             adaptivePacing?"adaptacyjny":"standardowy",paceMs,measuredAccepted,hz,measuredErrors,responseTimeouts,droppedFrames,
             ackSamples==0?"brak prób":String.format(java.util.Locale.US,"%.1f ms (%d prób)",meanAckMs,ackSamples),
-            notificationReady?"subskrypcja aktywna":"brak subskrypcji",notificationCount,notificationLog);
+            notificationReady?"subskrypcja aktywna":"brak subskrypcji",notificationCount,notificationLog+"\n"+observedStatusLine());
     }
     private void congestion(){measuredErrors++;stableWrites=0;paceMs=Math.min(300,paceMs+25);}
     private void acceptedFrame(){
@@ -51,6 +65,8 @@ public class BleLightController {
     private void recordNotification(byte[] value){
         if(value==null)return;
         notificationCount++;
+        Yn360Status decoded=Yn360Status.parse(value);
+        if(decoded!=null){observedStatus=decoded;observedAt=SystemClock.elapsedRealtime();}
         StringBuilder line=new StringBuilder();
         for(int i=0;i<Math.min(value.length,24);i++)line.append(String.format(java.util.Locale.US,"%02X ",value[i]&255));
         String[] old=notificationLog.split("\n");
@@ -182,7 +198,7 @@ public class BleLightController {
     @SuppressWarnings("MissingPermission")
     public synchronized void disconnect(){
         generation++;
-        adaptivePacing=false;notificationReady=false;lastSceneFrame=null;
+        adaptivePacing=false;notificationReady=false;lastSceneFrame=null;observedStatus=null;querySent=false;
         ready = false;userEnabled=false;turboStrobe=false; send = null; characteristicProps=0; queue.clear(); priorityQueue.clear(); writing=false; inFlightId++;
         lastConnection="Rozłączona";
         if(gatt != null){ try{gatt.disconnect();}catch(Exception ignored){} try{gatt.close();}catch(Exception ignored){} gatt = null; }
@@ -210,7 +226,7 @@ public class BleLightController {
             } else if(newState==BluetoothProfile.STATE_DISCONNECTED || status!=BluetoothGatt.GATT_SUCCESS){
                 synchronized(BleLightController.this){
                     if(g!=gatt)return;
-                    notificationReady=false;adaptivePacing=false;lastSceneFrame=null;
+                    notificationReady=false;adaptivePacing=false;lastSceneFrame=null;observedStatus=null;querySent=false;
                     ready=false;userEnabled=false;turboStrobe=false;send=null;characteristicProps=0;queue.clear();priorityQueue.clear();writing=false;inFlightId++;generation++;
                 }
                 lastConnection="Rozłączona (GATT "+status+")";
@@ -228,7 +244,7 @@ public class BleLightController {
             synchronized(BleLightController.this){
                 BluetoothGattCharacteristic n=s.getCharacteristic(NOTIFY_UUID);
                 BluetoothGattDescriptor d=n==null?null:n.getDescriptor(CCC_UUID);
-                notificationCount=0;notificationLog="Brak powiadomień";
+                notificationCount=0;notificationLog="Brak powiadomień";observedStatus=null;querySent=false;observedAt=0;
                 resetPerformance();
                 try{
                     if(d!=null && (n.getProperties()&BluetoothGattCharacteristic.PROPERTY_NOTIFY)!=0 && g.setCharacteristicNotification(n,true)){

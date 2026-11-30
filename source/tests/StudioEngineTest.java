@@ -27,6 +27,11 @@ public class StudioEngineTest {
     check(result.bass>result.high,"bass separation");
     AudioAnalyzer high=new AudioAnalyzer();for(int i=0;i<tone.length;i++)tone[i]=(short)(16000*Math.sin(i*2*Math.PI*5000/16000));
     result=high.process(tone,tone.length,1000,65);check(result.high>result.bass,"high separation");
+    Yn360Status decoded=Yn360Status.parse(new byte[]{(byte)0xae,(byte)0xaa,3,33,66,0x56});
+    check(decoded!=null&&decoded.whiteOn&&decoded.channel==3&&decoded.cool==33&&decoded.warm==66,"status decode");
+    check(Yn360Status.parse(new byte[]{(byte)0xae,(byte)0xa1,1,2,3,0x56})==null,"reject RGB as white status");
+    check(Yn360Status.parse(new byte[]{(byte)0xae,(byte)0xaa,0,33,66,0x56})==null,"reject invalid channel");
+    check(Yn360Status.query()[1]==0x33,"query opcode");
     System.out.println("Studio Engine tests passed");
   }
 }

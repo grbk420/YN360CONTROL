@@ -16,3 +16,7 @@ Zmiany:
 - DJ Engine 2.0: local microphone analysis of bass/mids/highs, estimated BPM confidence, quiet/break/drop inference; five genre profiles. Sound is not stored. BPM and phases are estimates.
 - BLE Performance: latest-frame coalescing and adaptive pacing on new modes, per-lamp transport counters, response latency and raw AA63 notifications (standard GATT subscription only); optional 12-second low-output benchmark. These are transport measurements, not optical latency or per-LED control.
 - Existing manual power safety, presets and signature retained. No undocumented lamp opcodes or firmware changes. Device validation remains required.
+
+### Protocol research
+
+Official legacy Android download (pre-2018 YN360): https://www.szyongnuo.com/ynapp/downloads/app/YN360ForAndroid.apk (SHA-256 `db68e881c63be0e6a0ffec2c5a92b792d74d3c658d3b9ff908f62421ec1ba512`). Static wire-format inspection confirms the status request `AE 33 00 00 00 56` and AA63 six-byte CCT status response: `AE AA|EE CH COOL WARM 56`. We independently implement strict parsing and send only on an explicit diagnostic request. No battery percent or addressable pixel map was found. Other command variants (channel selection and legacy longer RGB framing) are not enabled because firmware compatibility is unverified. No original APK or decompiled source is distributed.
