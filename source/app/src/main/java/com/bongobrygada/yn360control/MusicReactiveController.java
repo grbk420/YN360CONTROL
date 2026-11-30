@@ -11,7 +11,8 @@ public final class MusicReactiveController {
     public static final int BASS_REACTOR=0, CLUB_DUO=1, SPECTRUM=2,
             AMBIENT_AUDIO=3, DROP_HUNTER=4,
             KICK_SWAP=5, HIHAT_SPARK=6, BASS_RIPPLE=7, NEON_STEPS=8,
-            VU_METER=9, COLOR_JUMP=10, STROBE_SYNC=11, ENERGY_WAVE=12;
+            VU_METER=9, COLOR_JUMP=10, STROBE_SYNC=11, ENERGY_WAVE=12,
+            HIGH_TECH_MINIMAL=13,HARD_TECHNO=14,MELODIC_TECHNO=15,TRANCE=16,HOUSE=17;
     public static final String[] PALETTE_NAMES={
         "Classic • oryginał","Cyber Neon • cyjan/róż","Fire • pomarańcz/czerwień",
         "Ocean • błękit/turkus","Toxic • zieleń/żółty",
@@ -37,21 +38,30 @@ public final class MusicReactiveController {
     private int kickCounter=0;
     private float ambientHue=196f;
     private volatile int activity=0;
+    private AudioAnalyzer analyzer=new AudioAnalyzer();
+    private volatile String analysisStatus="DJ 2.0 • oczekuję na muzykę";
+    private long proKick=0,proHat=0;
+    private int proCount=0;
+    public String getAnalysisStatus(){return analysisStatus;}
+    public boolean hasProMode(){return (activeMask&1)!=0&&mode[0]>=13||(activeMask&2)!=0&&mode[1]>=13;}
+
 
     public MusicReactiveController(BleLightController lamp1,BleLightController lamp2){
         lamps=new BleLightController[]{lamp1,lamp2};
     }
     public synchronized void start(int mask,int newMode,int newSensitivity,int newBrightness){
+        if(activeMask==0){analyzer=new AudioAnalyzer();proKick=0;proHat=0;proCount=0;}
         for(int i=0;i<2;i++)if((mask&(1<<i))!=0){
             if(lamps[i].isReady()&&lamps[i].isUserEnabled()){
                 activeMask|=(1<<i);
-                mode[i]=Math.max(0,Math.min(12,newMode));
+                mode[i]=Math.max(0,Math.min(HOUSE,newMode));
+                lamps[i].setAdaptivePacing(mode[i]>=13);
             }
         }
         sensitivity=Math.max(0,Math.min(100,newSensitivity));
         brightness=Math.max(20,Math.min(255,newBrightness));
     }
-    public synchronized void stop(int mask){activeMask&=~mask;}
+    public synchronized void stop(int mask){for(int i=0;i<2;i++)if((activeMask&mask&(1<<i))!=0){lamps[i].cancelPending();lamps[i].setAdaptivePacing(false);}activeMask&=~mask;}
     public synchronized boolean isActive(){return activeMask!=0;}
     public int getMask(){return activeMask;}
     public int getActivity(){return activity;}
@@ -66,6 +76,12 @@ public final class MusicReactiveController {
     /** PCM 16-bit mono 16 kHz: estimate kick energy and high-frequency accents. */
     public void process(short[] pcm,int n){
         if(n<=0||activeMask==0)return;
+        long clock=SystemClock.uptimeMillis();
+        AudioAnalyzer.Result pro=analyzer.process(pcm,n,clock,sensitivity);
+        if(pro.kick){proKick=clock;proCount++;}if(pro.hat)proHat=clock;
+        analysisStatus=String.format(java.util.Locale.US,"DJ 2.0 • %s • BPM %s (%d%%)\nBAS %d%%  ŚREDNIE %d%%  GÓRA %d%%",
+            pro.phase.name(),pro.bpm==0?"—":String.valueOf(pro.bpm),pro.confidence,
+            (int)(pro.bass*100),(int)(pro.mid*100),(int)(pro.high*100));
         double bassSum=0,highSum=0,rmsSum=0;
         for(int j=0;j<n;j++){
             double x=pcm[j]/32768d;
@@ -110,6 +126,7 @@ public final class MusicReactiveController {
                 stop(bit);continue;
             }
             int m=mode[i];
+            if(m>=13){renderPro(i,m,pro,now);continue;}
             float hue=196f, sat=.95f;
             double level=.10+.48*energy;
             if(m==BASS_REACTOR){
@@ -189,4 +206,35 @@ public final class MusicReactiveController {
             lamps[i].sceneRgb(Color.red(c),Color.green(c),Color.blue(c));
         }
     }
+    private void renderPro(int i,int genre,AudioAnalyzer.Result a,long now){
+        double kick=Math.max(0,1-(now-proKick)/440d),hat=Math.max(0,1-(now-proHat)/320d);
+        double phase=(now-proKick)/Math.max(300d,a.bpm>0?60000d/a.bpm:500d);
+        double tempoWave=.5+.5*Math.cos(Math.PI*2*phase);
+        double value;float hue;float sat=.94f;
+        switch(genre){
+            case HIGH_TECH_MINIMAL:
+                hue=(float)((i==0?175:285)+Math.floorMod(proCount/4,4)*16+a.mid*25);
+                value=i==0?.14+.48*a.bass+.23*kick:.14+.45*a.high+.23*hat;break;
+            case HARD_TECHNO:
+                hue=i==0?358f:272f;
+                value=.14+.36*a.energy+.40*(i==0?kick:hat);break;
+            case MELODIC_TECHNO:
+                hue=(float)((i==0?255:18)+Math.sin(now/6500d)*35+a.mid*32);
+                value=.20+.38*a.mid+.17*tempoWave+.14*kick;break;
+            case TRANCE:
+                hue=(float)((i==0?180:290)+Math.sin(now/3600d)*60);
+                value=.20+.32*a.high+.30*Math.sqrt(tempoWave);break;
+            default:
+                hue=(float)((i==0?32:195)+Math.floorMod(proCount/8,5)*14);
+                value=.18+.30*a.mid+.32*(i==0?kick:tempoWave);break;
+        }
+        if(a.phase==AudioAnalyzer.Phase.BREAK)value*=.43;
+        if(a.phase==AudioAnalyzer.Phase.QUIET)value*=.25;
+        if(a.phase==AudioAnalyzer.Phase.DROP){value=Math.min(.94,value+.22);hue+=35;}
+        if(palette>0)hue=PALETTE_HUES[palette][(proCount/4+i)%4]+(float)(a.mid*18);
+        // Profiles pulse smoothly, without high-contrast white strobe or repeated off frames.
+        int col=Color.HSVToColor(new float[]{(hue+360)%360,sat,(float)Math.max(0,Math.min(1,value*brightness/255d))});
+        lamps[i].sceneRgb(Color.red(col),Color.green(col),Color.blue(col));
+    }
+
 }

@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
             if(djStatus!=null && lampEffects!=null)
                 djStatus.setText(lampEffects.getDjStatus(selectedMask()));
             if(mixStatus!=null)refreshDjMixStatus();
+            if(musicStatus!=null&&lightingSession!=null&&lightingSession.music.hasProMode())musicStatus.setText(lightingSession.music.getAnalysisStatus());
             djUi.postDelayed(this,350);
         }
     };
@@ -75,7 +76,8 @@ public class MainActivity extends Activity {
     private static final String[] LIVE_NAMES={
         "Bass Reactor","Club Duo","Sound Spectrum","Ambient Audio","Drop Hunter",
         "Kick Swap","Hi-Hat Spark","Bass Ripple","Neon Steps","VU Meter",
-        "Color Jump","Sync Flash","Energy Wave"
+        "Color Jump","Sync Flash","Energy Wave",
+        "High-Tech Minimal","Hard Techno","Melodic Techno","Trance","House"
     };
     private static final int MIC_REQUEST=306;
     private int pendingMicMode=-1,pendingMicMask=0;
@@ -355,6 +357,7 @@ public class MainActivity extends Activity {
         setupDjMixer();
         setupFavorites();
         setupStudioPresets();
+        setupStudioPro();
         new Handler(Looper.getMainLooper()).postDelayed(this::autoReconnectSaved, 900);
     }
 
@@ -1357,7 +1360,7 @@ public class MainActivity extends Activity {
             catch(NumberFormatException e){return false;}
         }
         if(key.startsWith("FX:")){
-            try{LampEffects.Kind.valueOf(key.substring(3));return true;}
+            try{return LampEffects.Kind.valueOf(key.substring(3))!=LampEffects.Kind.STUDIO_PROGRAM;}
             catch(IllegalArgumentException e){return false;}
         }
         if(key.startsWith("LIVE:")){
@@ -1587,6 +1590,53 @@ public class MainActivity extends Activity {
             new StudioPresetPanel.Entry("⌕ MAPA BLE","bezpieczny odczyt GATT",0xFFB4A1FF,
                 ()->showPixelCapabilityReport())
         );
+    }
+
+    private void setupStudioPro(){
+        StudioProPanel pro=new StudioProPanel(this,this::startStudioProgram,
+            level->{brightness.setProgress(level*255/100);requestMusicLive(MusicReactiveController.MELODIC_TECHNO);});
+        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ STUDIO PRO • v1.19",
+            "Nowe silniki • bez rozbierania lamp • wybierz cel u góry",
+            new StudioPresetPanel.Entry("DUO PRO","dwie lampy • przesunięcie",0xFF8989FF,pro::duo),
+            new StudioPresetPanel.Entry("SCENE CREATOR","własna oś czasu",0xFF70D6CF,pro::creator),
+            new StudioPresetPanel.Entry("ADAPTIVE","doba i nastrój",0xFFFFB46A,pro::adaptive),
+            new StudioPresetPanel.Entry("BLE PERFORMANCE","pomiar i log AA63",0xFFB29AFA,this::showPerformance),
+            new StudioPresetPanel.Entry("DJ PRO","mikrofon • profile",0xFFFF73AC,()->showDjPro()),
+            new StudioPresetPanel.Entry("BLE TEST","12 s • płynne kolory",0xFF75B9E9,this::confirmBenchmark));
+    }
+    private void showDjPro(){
+        String[] genres={"High-Tech Minimal • bas / góra","Hard Techno • mocny puls","Melodic Techno • płynne barwy","Trance • fale","House • groove"};
+        new AlertDialog.Builder(this).setTitle("DJ Engine 2.0 • LIVE")
+            .setItems(genres,(d,i)->requestMusicLive(13+i)).setNegativeButton("Anuluj",null).show();
+    }
+    private void startStudioProgram(StudioEngine.Program program,String title,boolean both){
+        int mask=both?3:selectedMask();
+        if(enabledMask(mask)!=mask){Toast.makeText(this,"Połącz i ręcznie włącz "+targetLabel(mask),Toast.LENGTH_LONG).show();return;}
+        if(palettePending!=null){ui.removeCallbacks(palettePending);palettePending=null;}
+        lampEffects.stop(mask);stopMusicForMask(mask);
+        int active=lampEffects.startProgram(program,mask);
+        if(active!=0&&ensureEffectsForeground())status.setText("▶ "+title+" • "+targetLabel(active));
+    }
+    private void confirmBenchmark(){
+        int mask=selectedMask();
+        if(enabledMask(mask)!=mask){Toast.makeText(this,"Najpierw połącz i włącz wybrane lampy",Toast.LENGTH_LONG).show();return;}
+        new AlertDialog.Builder(this).setTitle("BLE • test wydajności")
+            .setMessage("12 sekund spokojnych, przygaszonych kolorów. Zastąpi bieżący efekt wybranych lamp. Wynik to wydajność transmisji, nie pomiar optycznej reakcji lamp.")
+            .setPositiveButton("Rozpocznij",(d,w)->{forMask(mask,BleLightController::resetPerformance);
+                startStudioProgram(new StudioEngine.Program(StudioEngine.Mode.BENCHMARK,null,false,1000,0,0,0,35,0),"BLE TEST",false);
+                ui.postDelayed(()->{if(!isFinishing()&&!isDestroyed())showPerformance();},12500);
+            }).setNegativeButton("Anuluj",null).show();
+    }
+    private void showPerformance(){
+        long a=light1.lastAcceptedTimestamp(),b=light2.lastAcceptedTimestamp();
+        String transport=(a==0||b==0)?"brak wspólnych danych":Math.abs(a-b)+" ms (ostatnie żądania, nie optyczny sync)";
+        String report="L1\n"+light1.performanceReport()+"\n\nL2\n"+light2.performanceReport()+
+            "\n\nOdstęp ostatnich przyjętych zapisów: "+transport+
+            "\nACK mierzy Bluetooth, nie reakcję diod. AA63 jest tylko obserwowane; bez interpretacji nieznanych danych. Nie wysyłamy nieudokumentowanych poleceń.";
+        new AlertDialog.Builder(this).setTitle("BLE Performance • raport").setMessage(report)
+            .setPositiveButton("Kopiuj",(d,w)->{android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("YN360 BLE Performance",report));})
+            .setNegativeButton("Zamknij",null).show();
     }
 
     /**

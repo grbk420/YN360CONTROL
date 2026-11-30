@@ -15,7 +15,7 @@ import java.util.Random;
 public final class LampEffects {
     public enum Kind {
         POLICE, DISCO, STROBE, STROBE_TURBO, FLASH, FADE, LIGHTNING, CANDLE,
-        OCEAN, SUNSET, PULSE, TV, NEON, AURORA, BREATHING, SLEEP, DREAM, MOONLIGHT, LAVA, FOREST, DUO_WAVE, STROBE_SNAP, CYBERPUNK, SYNTHWAVE, RAINBOW_FLOW, PLASMA, MATRIX_CODE, NEON_TUNNEL, ARCADE, BOSS_AURA, GALAXY, AQUA_RIPPLE, ICE_CAVE, SPACE_DRIFT, LOFI_NIGHT, COZY_GLOW, DEEP_FOCUS, STARFIELD, DUO_CHASE, CHROMA_SPLIT, NEON_RAVE, LASER_SWAP, TOXIC_GLOW, FIRE_ICE, PIXEL_PARTY, ELECTRIC_STORM, STROBE_RAPID, BEAT_120, BEAT_125, BEAT_130, HOUSE_CHASE, TECHNO_KICK, DISCO_RAINBOW, EDM_DROP, BASS_BOUNCE, KICK_SNARE, DUO_PINGPONG, TRAFFIC_NEON, COMET_TRAIL, HEARTBEAT_DUO, SUNRISE_20, DJ_INTRO, DJ_GROOVE, DJ_TRANSITION, DJ_BUILD_8, DJ_BUILD_16, DJ_PRE_DROP, DJ_DROP, DJ_BREAKDOWN, DJ_OUTRO, DJ_DROP_FLASH, DJ_STROBE_FILL, DJ_LASER_CLASH, DJ_OFFBEAT, HIPHOP_BOOM_BAP, HIPHOP_TRAP_HATS, HIPHOP_BOUNCE, HIPHOP_CHILL, HIPHOP_BREAK, GROUP_SCAN, IDENTIFY
+        OCEAN, SUNSET, PULSE, TV, NEON, AURORA, BREATHING, SLEEP, DREAM, MOONLIGHT, LAVA, FOREST, DUO_WAVE, STROBE_SNAP, CYBERPUNK, SYNTHWAVE, RAINBOW_FLOW, PLASMA, MATRIX_CODE, NEON_TUNNEL, ARCADE, BOSS_AURA, GALAXY, AQUA_RIPPLE, ICE_CAVE, SPACE_DRIFT, LOFI_NIGHT, COZY_GLOW, DEEP_FOCUS, STARFIELD, DUO_CHASE, CHROMA_SPLIT, NEON_RAVE, LASER_SWAP, TOXIC_GLOW, FIRE_ICE, PIXEL_PARTY, ELECTRIC_STORM, STROBE_RAPID, BEAT_120, BEAT_125, BEAT_130, HOUSE_CHASE, TECHNO_KICK, DISCO_RAINBOW, EDM_DROP, BASS_BOUNCE, KICK_SNARE, DUO_PINGPONG, TRAFFIC_NEON, COMET_TRAIL, HEARTBEAT_DUO, SUNRISE_20, DJ_INTRO, DJ_GROOVE, DJ_TRANSITION, DJ_BUILD_8, DJ_BUILD_16, DJ_PRE_DROP, DJ_DROP, DJ_BREAKDOWN, DJ_OUTRO, DJ_DROP_FLASH, DJ_STROBE_FILL, DJ_LASER_CLASH, DJ_OFFBEAT, HIPHOP_BOOM_BAP, HIPHOP_TRAP_HATS, HIPHOP_BOUNCE, HIPHOP_CHILL, HIPHOP_BREAK, GROUP_SCAN, IDENTIFY, STUDIO_PROGRAM
     }
 
     private static boolean isDj(Kind kind){
@@ -117,6 +117,7 @@ public final class LampEffects {
             }
             lamps[i].cancelPending();
             lamps[i].setTurboStrobe(false);
+            lamps[i].setAdaptivePacing(false);
         }
         for (Session s: touched) if (s.mask == 0) handler.removeCallbacks(s);
     }
@@ -134,6 +135,18 @@ public final class LampEffects {
         }
         handler.post(s);
         return connectedMask;
+    }
+
+    public int startProgram(StudioEngine.Program program,int requestedMask){
+        int active=0;
+        for(int i=0;i<2;i++)if((requestedMask&(1<<i))!=0&&lamps[i].isReady()&&lamps[i].isUserEnabled())active|=1<<i;
+        if(active==0||program==null)return 0;
+        stop(active);
+        Session session=new Session(Kind.STUDIO_PROGRAM,active,255,50,0,0,0);
+        session.program=program;
+        for(int i=0;i<2;i++)if((active&(1<<i))!=0){owner[i]=session;lamps[i].setAdaptivePacing(true);}
+        handler.post(session);
+        return active;
     }
 
     /** Short UI status for the selected lamp(s), including build-up countdown. */
@@ -256,6 +269,7 @@ public final class LampEffects {
 
     private final class Session implements Runnable {
         final Kind kind;
+        StudioEngine.Program program;
         volatile int mask;
         final int brightness;
         volatile int speed;
@@ -687,6 +701,21 @@ public final class LampEffects {
             if(mask == 0) return;
             long delay;
             switch(kind) {
+                case STUDIO_PROGRAM: {
+                    long elapsed=SystemClock.uptimeMillis()-startedAt;
+                    for(int i=0;i<2;i++){
+                        if((mask&(1<<i))==0)continue;
+                        if(!lamps[i].isReady()||!lamps[i].isUserEnabled()){stop(1<<i);continue;}
+                        StudioEngine.Frame f=program.frame(i,elapsed,StudioEngine.minuteNow());
+                        if(f.white)lamps[i].sceneWhite(f.r,f.g);else lamps[i].sceneRgb(f.r,f.g,f.b);
+                    }
+                    if(program.finished(elapsed)){
+                        for(int i=0;i<2;i++)if(owner[i]==this){owner[i]=null;lamps[i].setAdaptivePacing(false);}
+                        mask=0;return;
+                    }
+                    handler.postDelayed(this,program.mode==StudioEngine.Mode.ADAPTIVE?30000:75);
+                    return;
+                }
                 case GROUP_SCAN: {
                     // Experiments only with EXISTING lamp populations, not individual LEDs:
                     // warm-white -> cool-white -> RGB. On two lamps, phase 2 is offset.
