@@ -10,6 +10,12 @@ Zmiany:
 - FIRE/CANDLE jako pomarańczowo-czerwony płomień zamiast białej lampy
 - poprawione wartości bieli YN360 0–99 i RGB 0–255
 
+## Dark Lab 1.25 — DJ Pro 3.0
+
+- Separate audio-driven envelopes: High-Tech Minimal (sparse kick/hi-hat counterpoint), Hard Techno (strong bass on both/later second-lamp accent), Melodic Techno (slow mid-band follower), Trance (multi-beat rise/release), House (kick/offbeat bounce). For a single active profile, combine relevant audio roles instead of requiring a second lamp. Genre-specific palette progression survives custom palettes; dynamics 0–100 adjusts accents while user brightness caps output. Existing analyzer, 145 ms frame gate and existing safe known RGB commands retained. No genre detection, optical timing claim or firmware change.
+- Live Deck shows the actual active profile per lamp. Selecting another genre switches immediately when the entire selected target is already running microphone mode; otherwise Start/Apply is required. Brightness, sensitivity and palette are applied explicitly; DJ dynamics can change live. Shared controls and local-only microphone analysis remain.
+- Synthetic audio-event regression tests compare all ten pairs of profile brightness traces, kick/hat and offbeat roles, bounds, quiet response and dynamic contrast. Physical optical evaluation remains required.
+
 ## Dark Lab 1.24
 
 - Show Director: five editable club arrangements, up to 16 ordered musical sections (1–32 bars each), 60–160 BPM software timeline, six color pairs, 1–65% command-level cap, optional looping, named local saved shows. Live panel shows section, bar, beat and remaining time, offers pause/resume, previous/next section, restart, and selected-target stop. Shared two-lamp show controls require both lamps selected. Actual optical synchronization is unmeasured; the timeline does not listen to music.
