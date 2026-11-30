@@ -8,8 +8,8 @@ android {
         applicationId 'com.bongobrygada.yn360control'
         minSdk 26
         targetSdk 35
-        versionCode 124
-        versionName '1.24.0'
+        versionCode 125
+        versionName '1.25.0'
     }
 
     signingConfigs {

@@ -284,6 +284,7 @@ public class MainActivity extends Activity {
         musicStatus=findViewById(R.id.musicStatus);
         micSensitivity.setProgress(prefs.getInt("mic_sensitivity",65));
         lightingSession.music.setSensitivity(micSensitivity.getProgress());
+        lightingSession.music.setProDynamics(prefs.getInt("dj_pro_dynamics",75));
         micSensitivity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             @Override public void onProgressChanged(SeekBar bar,int value,boolean user){
                 if(user){
@@ -1595,12 +1596,12 @@ public class MainActivity extends Activity {
             public String action(int mask,ShowEngine.Action command){return lampEffects.controlShow(mask,command);}
             public void stop(int mask){stopDarkLabTarget(mask);status.setText("SHOW • zatrzymano "+targetLabel(mask));}
         });
-        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ DARK LAB • v1.24",
+        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ DARK LAB • v1.25",
             "Twoje studio światła • własne nastroje, rytm i sceny • wybierz cel u góry",
             new StudioPresetPanel.Entry("ROOM STUDIO","dwie barwy • własne zapisy",0xFFFFB46A,()->lab.room(selectedMask())),
             new StudioPresetPanel.Entry("FLASH STUDIO","BPM • 8 kroków • puls",0xFFFF73AC,()->lab.flash(selectedMask())),
             new StudioPresetPanel.Entry("DUO PRO","dwie lampy • przesunięcie",0xFF8989FF,pro::duo),
-            new StudioPresetPanel.Entry("DJ PRO","LIVE deck • mikrofon",0xFFDC76ED,this::showDjPro),
+            new StudioPresetPanel.Entry("DJ PRO 3.0","5 różnych silników • LIVE",0xFFDC76ED,this::showDjPro),
             new StudioPresetPanel.Entry("SHOW DIRECTOR","pokazy • sekcje • LIVE",0xFFFFB46A,()->director.open(selectedMask())),
             new StudioPresetPanel.Entry("SCENE CREATOR","własna oś czasu",0xFF70D6CF,pro::creator),
             new StudioPresetPanel.Entry("ADAPTIVE","doba i nastrój",0xFF8CA8FF,pro::adaptive),
@@ -1657,38 +1658,55 @@ public class MainActivity extends Activity {
         final int mask=selectedMask();
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);int pad=(int)(18*getResources().getDisplayMetrics().density);
         body.setPadding(pad,pad,pad,pad);
-        TextView info=new TextView(this);info.setText("Cel: "+targetLabel(mask)+" • analiza mikrofonu działa lokalnie. Ustawienia palety, jasności i czułości są wspólne dla aktywnych trybów MUSIC LIVE.");body.addView(info);
-        String[] genres={"High-Tech Minimal","Hard Techno","Melodic Techno","Trance","House"};
-        Spinner profile=new Spinner(this);ArrayAdapter<String> styles=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,genres);styles.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);profile.setAdapter(styles);body.addView(profile);
-        int activeProfile=lightingSession.music.getMode(mask==2?1:0);if(activeProfile>=13&&activeProfile<=17)profile.setSelection(activeProfile-13);
+        TextView info=new TextView(this);info.setText("Cel: "+targetLabel(mask)+" • analiza mikrofonu działa lokalnie. Ustawienia palety, jasności, dynamiki i czułości są wspólne dla aktywnych trybów MUSIC LIVE.");body.addView(info);
+        String[] genres=DjProfileEngine.NAMES;
+        int activeProfile=lightingSession.music.getMode(mask==2?1:0);
+        final int[] chosen={activeProfile>=13&&activeProfile<=17?activeProfile-13:0};
+        Button profile=new Button(this);profile.setAllCaps(false);profile.setText("Gatunek: "+genres[chosen[0]]+" ▾");body.addView(profile);
+        TextView character=new TextView(this);character.setText(DjProfileEngine.DESCRIPTIONS[chosen[0]]);character.setPadding(0,pad/3,0,pad/2);body.addView(character);
+        profile.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Wybierz profil")
+            .setItems(genres,(dialog,position)->{
+                chosen[0]=position;profile.setText("Gatunek: "+genres[position]+" ▾");character.setText(DjProfileEngine.DESCRIPTIONS[position]);
+                if(lightingSession.music.switchProProfile(mask,MusicReactiveController.HIGH_TECH_MINIMAL+position)){
+                    status.setText("DJ PRO 3.0 • "+genres[position]+" • "+targetLabel(mask));
+                }
+            }).setNegativeButton("Anuluj",null).show());
         Spinner pal=new Spinner(this);ArrayAdapter<String> colors=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,MusicReactiveController.PALETTE_NAMES);colors.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);pal.setAdapter(colors);pal.setSelection(lightingSession.music.getPalette());body.addView(pal);
         SeekBar sensitivity=djDeckSlider(body,"Czułość mikrofonu",0,100,micSensitivity.getProgress());
         SeekBar power=djDeckSlider(body,"Jasność (%)",8,100,Math.max(8,Math.round(brightness.getProgress()*100/255f)));
+        SeekBar dynamics=djDeckSlider(body,"Dynamika pulsu (na żywo)",0,100,lightingSession.music.getProDynamics(),v->{
+            lightingSession.music.setProDynamics(v);prefs.edit().putInt("dj_pro_dynamics",v).apply();
+        });
         TextView live=new TextView(this);live.setTextSize(15);body.addView(live);
-        TextView hint=new TextView(this);hint.setText("Naciśnij START / ZMIEŃ, aby zastosować ustawienia i profil. Zamknięcie panelu nie zatrzymuje muzyki. BPM z mikrofonu jest estymacją.");body.addView(hint);
+        TextView hint=new TextView(this);hint.setText("Gdy LIVE działa na wybranym celu, wybór gatunku przełącza go natychmiast. START / ZASTOSUJ uruchamia mikrofon i stosuje paletę, jasność oraz czułość. Dynamika działa na żywo. BPM jest estymacją; unikaj pulsującego światła przy nadwrażliwości.");body.addView(hint);
         ScrollView scroll=new ScrollView(this);scroll.addView(body);
-        AlertDialog d=new AlertDialog.Builder(this).setTitle("DJ PRO • LIVE DECK").setView(scroll).setPositiveButton("Start / zmień",null).setNeutralButton("Stop",null).setNegativeButton("Zamknij",null).create();d.show();
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("DJ PRO 3.0 • LIVE DECK").setView(scroll).setPositiveButton("Start / zastosuj",null).setNeutralButton("Stop",null).setNegativeButton("Zamknij",null).create();d.show();
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             if(!darkLabReady(mask))return;
             micSensitivity.setProgress(sensitivity.getProgress());lightingSession.music.setSensitivity(sensitivity.getProgress());
             prefs.edit().putInt("mic_sensitivity",sensitivity.getProgress()).apply();
             brightness.setProgress(Math.round((power.getProgress()+8)*255/100f));musicPaletteSpinner.setSelection(pal.getSelectedItemPosition());
             lightingSession.music.setPalette(pal.getSelectedItemPosition());
-            requestMusicLive(mask,13+profile.getSelectedItemPosition());
+            lightingSession.music.setProDynamics(dynamics.getProgress());prefs.edit().putInt("dj_pro_dynamics",dynamics.getProgress()).apply();
+            requestMusicLive(mask,MusicReactiveController.HIGH_TECH_MINIMAL+chosen[0]);
         });
         d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->stopMusicForMask(mask));
         Handler handler=new Handler(Looper.getMainLooper());
         Runnable poll=new Runnable(){public void run(){if(!d.isShowing())return;int active=lightingSession.music.getMask()&mask;
-            String state="LIVE: "+(active==0?"nieaktywne":targetLabel(active));
+            String state="AKTYWNE PROFILE";
+            for(int i=0;i<2;i++)if((mask&(1<<i))!=0)state+="\nL"+(i+1)+" • "+lightingSession.music.profileLabel(lightingSession.music.getMode(i));
             if(active!=0&&lightingSession.music.hasProMode())state+="\n"+lightingSession.music.getAnalysisStatus();
             live.setText(state);handler.postDelayed(this,300);}};
         d.setOnDismissListener(x->handler.removeCallbacks(poll));handler.post(poll);
     }
     private SeekBar djDeckSlider(LinearLayout body,String title,int min,int max,int value){
+        return djDeckSlider(body,title,min,max,value,null);
+    }
+    private SeekBar djDeckSlider(LinearLayout body,String title,int min,int max,int value,java.util.function.IntConsumer onLiveChange){
         TextView label=new TextView(this);label.setText(title+": "+value);body.addView(label);
         SeekBar slider=new SeekBar(this);slider.setMax(max-min);slider.setProgress(value-min);body.addView(slider);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar s,int progress,boolean user){label.setText(title+": "+(progress+min));}
+            public void onProgressChanged(SeekBar s,int progress,boolean user){label.setText(title+": "+(progress+min));if(user&&onLiveChange!=null)onLiveChange.accept(progress+min);}
             public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}
         });return slider;
     }
@@ -1748,7 +1766,7 @@ public class MainActivity extends Activity {
             }).setNegativeButton("Anuluj",null).show();
     }
     private void showRgbProbeReport(){
-        String report="RGB LAB v1.24 • TX: przyjęcie przez Android • RX: F0 A1\n"+
+        String report="RGB LAB v1.25 • TX: przyjęcie przez Android • RX: F0 A1\n"+
             "RX pokazany w kolejności RGB (bajty ramki RBG). Dane nie są pomiarem optycznym ani ACK. Pierwszy RX po TX to powiązanie czasowe, nie potwierdzenie przyczynowości.\n"+
             "Szybki: 7 kroków co 3 s; pełny: 23 kroki co 2 s (0, R/G/B po 16/32/64/128/192/255, cztery mieszanki 64/128/32, 32/64/128, 128/32/64, 64/64/64).\n\nL1\n"+
             light1.rgbProbeReport()+"\n\nL2\n"+light2.rgbProbeReport();

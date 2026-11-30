@@ -128,6 +128,38 @@ public class StudioEngineTest {
     check(sp.frame(0,3000,0).r!=sp.frame(1,3000,0).r||sp.frame(0,3000,0).b!=sp.frame(1,3000,0).b,"show duo");
     for(int t=0;t<6000;t+=25){StudioEngine.Frame f=sp.frame(0,t,0);check(f.r<=128&&f.g<=128&&f.b<=128&&!f.white,"show capped output");}
     check(ShowEngine.template(0).size()==8&&ShowEngine.template(4).size()==8,"five curated shows");
+    DjProfileEngine dj=new DjProfileEngine();
+    AudioAnalyzer.Result groove=new AudioAnalyzer.Result(.55,.48,.38,.60,false,false,125,90,AudioAnalyzer.Phase.GROOVE);
+    AudioAnalyzer.Result kick=new AudioAnalyzer.Result(.85,.48,.25,.75,true,false,125,90,AudioAnalyzer.Phase.GROOVE);
+    AudioAnalyzer.Result hat=new AudioAnalyzer.Result(.30,.48,.90,.60,false,true,125,90,AudioAnalyzer.Phase.GROOVE);
+    for(int t=0;t<1000;t+=64)dj.update(groove,t);
+    dj.update(kick,1000);
+    check(dj.render(0,0,true,75,null,1070).value>dj.render(0,1,true,75,null,1070).value+.25,"minimal kick / hat separation");
+    check(dj.render(1,1,true,75,null,1100).value>dj.render(0,1,true,75,null,1100).value+.3,"hard bass on both");
+    check(dj.render(4,0,true,75,null,1070).value>dj.render(4,1,true,75,null,1070).value+.25,"house downbeat");
+    check(dj.render(4,1,true,75,null,1280).value>dj.render(4,0,true,75,null,1280).value+.12,"house offbeat");
+    check(dj.render(0,0,true,100,null,1070).value>dj.render(0,0,true,0,null,1070).value+.3,"dynamics");
+    check(Math.abs(dj.render(2,0,true,75,null,1070).value-dj.render(2,0,true,75,null,1400).value)<.12,"melodic long envelope");
+    dj.update(hat,1450);
+    check(dj.render(0,1,true,75,null,1500).value>dj.render(0,0,true,75,null,1500).value+.25,"minimal hat counterpoint");
+    float[] custom={180,285,20,50};
+    // All five profiles must remain distinct on exactly the same synthetic club rhythm and palette.
+    double[][] signals=new double[5][96];
+    dj.reset();
+    for(int tick=0;tick<48;tick++){
+      long time=2000+tick*120;
+      AudioAnalyzer.Result input=tick%4==0?kick:tick%4==2?hat:groove;dj.update(input,time);
+      for(int m=0;m<5;m++)for(int lamp=0;lamp<2;lamp++){
+        DjProfileEngine.Output o=dj.render(m,lamp,true,75,custom,time);
+        signals[m][tick*2+lamp]=o.value;
+        check(o.value>=0&&o.value<=.94&&o.hue>=0&&o.hue<360,"bounded profile output");
+      }
+    }
+    for(int a=0;a<5;a++)for(int m=a+1;m<5;m++){double distance=0;for(int k=0;k<signals[a].length;k++)distance+=Math.abs(signals[a][k]-signals[m][k]);
+      check(distance/signals[a].length>.065,"distinct brightness pattern "+a+"/"+m);}
+    dj.update(new AudioAnalyzer.Result(0,0,0,0,false,false,0,0,AudioAnalyzer.Phase.QUIET),9000);
+    for(int m=0;m<5;m++)check(dj.render(m,0,false,100,null,9000).value<.16,"quiet dim profile");
+    dj.reset();check(dj.render(0,0,true,100,null,0).value<.04,"no startup false kick");
     System.out.println("Studio Engine tests passed");
   }
 }
