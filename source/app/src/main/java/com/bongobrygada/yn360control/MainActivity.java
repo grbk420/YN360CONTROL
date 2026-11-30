@@ -1595,7 +1595,7 @@ public class MainActivity extends Activity {
     private void setupStudioPro(){
         StudioProPanel pro=new StudioProPanel(this,this::startStudioProgram,
             level->{brightness.setProgress(level*255/100);requestMusicLive(MusicReactiveController.MELODIC_TECHNO);});
-        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ STUDIO PRO • v1.20",
+        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ STUDIO PRO • v1.21",
             "Nowe silniki • bez rozbierania lamp • wybierz cel u góry",
             new StudioPresetPanel.Entry("DUO PRO","dwie lampy • przesunięcie",0xFF8989FF,pro::duo),
             new StudioPresetPanel.Entry("SCENE CREATOR","własna oś czasu",0xFF70D6CF,pro::creator),
@@ -1603,7 +1603,7 @@ public class MainActivity extends Activity {
             new StudioPresetPanel.Entry("BLE PERFORMANCE","pomiar i log AA63",0xFFB29AFA,this::showPerformance),
             new StudioPresetPanel.Entry("DJ PRO","mikrofon • profile",0xFFFF73AC,()->showDjPro()),
             new StudioPresetPanel.Entry("BLE TEST","12 s • płynne kolory",0xFF75B9E9,this::confirmBenchmark),
-            new StudioPresetPanel.Entry("RGB LAB","21 s • test odpowiedzi F0 A1",0xFF79D4A8,this::showRgbLab));
+            new StudioPresetPanel.Entry("RGB LAB","21 / 46 s • mapa i profil F0 A1",0xFF79D4A8,this::showRgbLab));
     }
     private void showDjPro(){
         String[] genres={"High-Tech Minimal • bas / góra","Hard Techno • mocny puls","Melodic Techno • płynne barwy","Trance • fale","House • groove"};
@@ -1630,23 +1630,33 @@ public class MainActivity extends Activity {
     }
     private void showRgbLab(){
         int mask=selectedMask();
-        new AlertDialog.Builder(this).setTitle("RGB LAB • test protokołu")
-            .setMessage("Cel: "+targetLabel(mask)+". 21 sekund, 7 kroków: 0, R64, R128, G64, G128, B64, B128 (0–255). Każdy kolor przez 3 s. To wyłącznie znane komendy RGB. Test zastąpi aktualny efekt i pozostawi ostatni kolor. Porównamy chronologię TX/RX, nie dokładność optyczną.")
+        new AlertDialog.Builder(this).setTitle("RGB LAB • "+targetLabel(mask))
+            .setItems(new String[]{"Szybki test • 21 s","Pełny profil • 46 s","Ostatni raport"},(d,i)->{
+                if(i==2){showRgbProbeReport();return;}
+                confirmRgbProbe(mask,i==1);
+            }).setNegativeButton("Zamknij",null).show();
+    }
+    private void confirmRgbProbe(int mask,boolean full){
+        StudioEngine.Program program=new StudioEngine.Program(full?StudioEngine.Mode.RGB_PROFILE:StudioEngine.Mode.RGB_PROBE,null,false,1000,0,0,0,100,0);
+        String sequence=full?"23 kroki co 2 s: czarny, każdy kanał na poziomach 16, 32, 64, 128, 192, 255, następnie 4 mieszanki RGB. Czyste kanały osiągną pełną moc; test bez stroboskopu. Ostatni kolor 64/64/64.":
+            "7 kroków co 3 s: 0, R64, R128, G64, G128, B64, B128. Ostatni kolor niebieski 128.";
+        new AlertDialog.Builder(this).setTitle("RGB LAB • "+program.probeName())
+            .setMessage("Cel: "+targetLabel(mask)+". "+sequence+" Zastąpi aktualny efekt. Testujemy zależność wartości F0 A1 od komend, nie mierzymy światła.")
             .setPositiveButton("Uruchom test",(d,w)->{
                 if(enabledMask(mask)!=mask){Toast.makeText(this,"Połącz i ręcznie włącz wybrane lampy",Toast.LENGTH_LONG).show();return;}
                 if(palettePending!=null){ui.removeCallbacks(palettePending);palettePending=null;}
                 lampEffects.stop(mask);stopMusicForMask(mask);
-                int active=lampEffects.startProgram(new StudioEngine.Program(StudioEngine.Mode.RGB_PROBE,null,false,1000,0,0,0,100,0),mask);
+                int active=lampEffects.startProgram(program,mask);
                 if(active!=0&&ensureEffectsForeground()){
-                    status.setText("▶ RGB LAB • "+targetLabel(active));
-                    ui.postDelayed(()->{if(!isFinishing()&&!isDestroyed())showRgbProbeReport();},21800);
+                    status.setText("▶ RGB LAB • "+targetLabel(active)+" • "+program.probeName());
+                    ui.postDelayed(()->{if(!isFinishing()&&!isDestroyed())showRgbProbeReport();},program.durationMs+800);
                 }
-            }).setNeutralButton("Ostatni raport",(d,w)->showRgbProbeReport())
-            .setNegativeButton("Zamknij",null).show();
+            }).setNegativeButton("Anuluj",null).show();
     }
     private void showRgbProbeReport(){
-        String report="RGB LAB • TX: przyjęcie przez Android • RX: kandydat F0 A1\n"+
-            "Sekwencja: 0 / R64 / R128 / G64 / G128 / B64 / B128, każdy krok 3 s. Powiadomienia mogą przychodzić niezależnie od TX; odstęp czasowy nie potwierdza związku przyczynowego.\n\nL1\n"+
+        String report="RGB LAB v1.21 • TX: przyjęcie przez Android • RX: F0 A1\n"+
+            "RX pokazany w kolejności RGB (bajty ramki RBG). Dane nie są pomiarem optycznym ani ACK. Pierwszy RX po TX to powiązanie czasowe, nie potwierdzenie przyczynowości.\n"+
+            "Szybki: 7 kroków co 3 s; pełny: 23 kroki co 2 s (0, R/G/B po 16/32/64/128/192/255, cztery mieszanki 64/128/32, 32/64/128, 128/32/64, 64/64/64).\n\nL1\n"+
             light1.rgbProbeReport()+"\n\nL2\n"+light2.rgbProbeReport();
         new AlertDialog.Builder(this).setTitle("RGB LAB • raport").setMessage(report)
             .setPositiveButton("Kopiuj",(d,w)->{android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
@@ -1658,7 +1668,7 @@ public class MainActivity extends Activity {
         String transport=(a==0||b==0)?"brak wspólnych danych":Math.abs(a-b)+" ms (ostatnie żądania, nie optyczny sync)";
         String report="L1\n"+light1.performanceReport()+"\n\nL2\n"+light2.performanceReport()+
             "\n\nOdstęp ostatnich przyjętych zapisów: "+transport+
-            "\nACK mierzy Bluetooth, nie reakcję diod. Odczyt stanu AE33 z oryginalnej aplikacji dotyczy bieli i numeru kanału, nie baterii/RGB. F0 A1: hipoteza kanałów na podstawie testów dwóch lamp, nie potwierdzenie koloru ani ACK. Nieznane ramki pozostają surowe.";
+            "\nACK mierzy Bluetooth, nie reakcję diod. Odczyt stanu AE33 z oryginalnej aplikacji dotyczy bieli i numeru kanału, nie baterii/RGB. F0 A1: mapa R-B-G potwierdzona testem pojedynczych kanałów obu lamp; znaczenie i skala wartości nadal badane. To nie pomiar światła ani ACK. Nieznane ramki pozostają surowe.";
         new AlertDialog.Builder(this).setTitle("BLE Performance • raport").setMessage(report)
             .setPositiveButton("Kopiuj",(d,w)->{android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("YN360 BLE Performance",report));})

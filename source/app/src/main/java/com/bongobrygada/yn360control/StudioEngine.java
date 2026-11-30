@@ -6,7 +6,11 @@ import java.util.ArrayList;
 
 /** Software timeline. All outputs are ordinary whole-lamp RGB or CCT frames. */
 final class StudioEngine {
-    enum Mode { DUO, TIMELINE, ADAPTIVE, BENCHMARK, RGB_PROBE }
+    enum Mode { DUO, TIMELINE, ADAPTIVE, BENCHMARK, RGB_PROBE, RGB_PROFILE }
+    private static final int[] PROFILE_LEVELS={16,32,64,128,192,255};
+    private static final int[][] PROFILE_MIX={{64,128,32},{32,64,128},{128,32,64},{64,64,64}};
+    static final int PROFILE_STEPS=1+3*PROFILE_LEVELS.length+PROFILE_MIX.length;
+    static final int PROFILE_STEP_MS=2000;
     static final class Frame {
         final int r,g,b; final boolean white;
         Frame(int r,int g,int b,boolean white){this.r=r;this.g=g;this.b=b;this.white=white;}
@@ -31,12 +35,26 @@ final class StudioEngine {
             this.loop=loop;this.periodMs=clamp(period,1000,30000);this.offsetMs=clamp(offset,0,30000);
             this.left=left;this.right=right;this.level=clamp(level,0,100);this.style=style;
             long total=0;for(Step s:this.steps)total+=s.durationMs;
-            durationMs=mode==Mode.BENCHMARK?12000:mode==Mode.RGB_PROBE?21000:mode==Mode.TIMELINE?total:Long.MAX_VALUE;
+            durationMs=mode==Mode.BENCHMARK?12000:mode==Mode.RGB_PROBE?21000:mode==Mode.RGB_PROFILE?PROFILE_STEPS*PROFILE_STEP_MS:mode==Mode.TIMELINE?total:Long.MAX_VALUE;
         }
+        boolean isRgbProbe(){return mode==Mode.RGB_PROBE||mode==Mode.RGB_PROFILE;}
+        int probeSteps(){return mode==Mode.RGB_PROFILE?PROFILE_STEPS:7;}
+        String probeName(){return mode==Mode.RGB_PROFILE?"Pełny profil 46 s":"Szybki test 21 s";}
         boolean finished(long elapsed){return !loop&&elapsed>=durationMs;}
         Frame frame(int lamp,long elapsed,int minute){
             elapsed=Math.max(0,elapsed);
             if(mode==Mode.ADAPTIVE)return adaptive(minute,level,style,lamp);
+            if(mode==Mode.RGB_PROFILE){
+                int step=(int)Math.min(PROFILE_STEPS-1,elapsed/PROFILE_STEP_MS);
+                if(step==0)return new Frame(0,0,0,false);
+                int pure=step-1,count=PROFILE_LEVELS.length;
+                if(pure<3*count){
+                    int value=PROFILE_LEVELS[pure%count],channel=pure/count;
+                    return new Frame(channel==0?value:0,channel==1?value:0,channel==2?value:0,false);
+                }
+                int[] mix=PROFILE_MIX[pure-3*count];
+                return new Frame(mix[0],mix[1],mix[2],false);
+            }
             if(mode==Mode.RGB_PROBE){
                 int step=(int)Math.min(6,elapsed/3000);
                 if(step==0)return new Frame(0,0,0,false);

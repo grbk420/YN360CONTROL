@@ -10,6 +10,11 @@ Zmiany:
 - FIRE/CANDLE jako pomarańczowo-czerwony płomień zamiast białej lampy
 - poprawione wartości bieli YN360 0–99 i RGB 0–255
 
+## Dark Studio 1.21
+
+- Controlled user test: both physical lamps produced 7/7 F0 A1 notifications for the seven known RGB writes. Raw bytes are ordered R, B, G, correcting the earlier provisional RGB assumption; TX remains R, G, B. Strict frame signature unchanged. Example: G64 yielded raw 0/0/58 and 0/0/57; B64 yielded 0/56/0 and 0/57/0. For the 14 notifications, nearest preceding TX offsets were 383–482 ms (mean 426.7 ms); they are not optical latency or a causal acknowledgement. Values are nonlinear and not calibrated brightness.
+- RGB Lab includes the original 21-second sequence and an optional 46-second 23-step sweep: black, six levels (16/32/64/128/192/255) per single channel, then four asymmetric/equal RGB mixtures. Last frame is 64/64/64. Report includes raw RBG bytes, normalized RGB ordering, coverage and first-RX offset statistics per TX window. No automatic calibration or new lamp commands.
+
 ## Dark Studio 1.20
 
 - RGB Lab: selected enabled lamps receive seven ordinary RGB frames (black, R64/R128, G64/G128, B64/B128), held for three seconds each. It replaces the running effect, leaves the final blue output, and records timestamped accepted writes and candidate notifications. No new opcodes or firmware changes.
