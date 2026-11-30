@@ -32,6 +32,26 @@ public class StudioEngineTest {
     check(Yn360Status.parse(new byte[]{(byte)0xae,(byte)0xa1,1,2,3,0x56})==null,"reject RGB as white status");
     check(Yn360Status.parse(new byte[]{(byte)0xae,(byte)0xaa,0,33,66,0x56})==null,"reject invalid channel");
     check(Yn360Status.query()[1]==0x33,"query opcode");
+    StudioEngine.Program probe=new StudioEngine.Program(StudioEngine.Mode.RGB_PROBE,null,false,1000,0,0,0,100,0);
+    int[][] expected={{0,0,0},{64,0,0},{128,0,0},{0,64,0},{0,128,0},{0,0,64},{0,0,128}};
+    for(int i=0;i<7;i++)for(int lamp=0;lamp<2;lamp++){
+      StudioEngine.Frame f=probe.frame(lamp,i*3000,0);
+      check(!f.white&&f.r==expected[i][0]&&f.g==expected[i][1]&&f.b==expected[i][2],"probe step "+i);
+    }
+    check(!probe.finished(20999)&&probe.finished(21000)&&probe.frame(0,21000,0).b==128,"probe duration");
+    Yn360RgbFeedback.Channels rx=Yn360RgbFeedback.parse(new byte[]{(byte)0xf0,(byte)0xa1,0x49,0x2e,0x2e,0,0x5a,0});
+    check(rx!=null&&rx.r==73&&rx.g==46&&rx.b==46&&rx.dominant().equals("R"),"red observation");
+    check(Yn360RgbFeedback.parse(new byte[]{(byte)0xf0,(byte)0xa1,0x2d,0x31,0x3e,0,0x5a,0}).dominant().equals("B"),"blue observation");
+    check(Yn360RgbFeedback.parse(new byte[]{(byte)0xf0,(byte)0xa1,0x2e,0x41,0x32,0,0x5a,0}).dominant().equals("G"),"green observation");
+    check(Yn360RgbFeedback.parse(new byte[]{(byte)0xf0,(byte)0xa1,0,0,0,0,0x5a,1})==null,"unknown suffix is raw");
+    check(Yn360RgbFeedback.parse(Yn360Status.query())==null,"not RGB feedback");
+    Yn360RgbFeedback.Capture capture=new Yn360RgbFeedback.Capture();
+    capture.begin(100);capture.receive(rx,110);
+    capture.transmit(Yn360RgbFeedback.command(new byte[]{(byte)0xae,(byte)0xa1,64,0,0,0x56}),200);
+    capture.receive(rx,240);capture.finish(310,false);capture.receive(rx,320);
+    String log=capture.report(400);
+    check(log.contains("przerwany")&&log.contains("TX: 1")&&log.contains("RX F0 A1: 2")&&log.contains("40 ms wcześniej")&&log.contains("brak wcześniejszego TX"),"ordered capture");
+    capture.begin(500);check(capture.report(501).contains("Brak rozpoznanych"),"empty feedback");
     System.out.println("Studio Engine tests passed");
   }
 }

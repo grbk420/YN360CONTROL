@@ -118,6 +118,7 @@ public final class LampEffects {
             lamps[i].cancelPending();
             lamps[i].setTurboStrobe(false);
             lamps[i].setAdaptivePacing(false);
+            lamps[i].endRgbProbe(false);
         }
         for (Session s: touched) if (s.mask == 0) handler.removeCallbacks(s);
     }
@@ -144,7 +145,7 @@ public final class LampEffects {
         stop(active);
         Session session=new Session(Kind.STUDIO_PROGRAM,active,255,50,0,0,0);
         session.program=program;
-        for(int i=0;i<2;i++)if((active&(1<<i))!=0){owner[i]=session;lamps[i].setAdaptivePacing(true);}
+        for(int i=0;i<2;i++)if((active&(1<<i))!=0){owner[i]=session;lamps[i].setAdaptivePacing(true);if(program.mode==StudioEngine.Mode.RGB_PROBE)lamps[i].beginRgbProbe();}
         handler.post(session);
         return active;
     }
@@ -710,7 +711,7 @@ public final class LampEffects {
                         if(f.white)lamps[i].sceneAdaptiveWhite(f.r,f.g,i==1);else lamps[i].sceneRgb(f.r,f.g,f.b);
                     }
                     if(program.finished(elapsed)){
-                        for(int i=0;i<2;i++)if(owner[i]==this){owner[i]=null;lamps[i].setAdaptivePacing(false);}
+                        for(int i=0;i<2;i++)if(owner[i]==this){owner[i]=null;lamps[i].setAdaptivePacing(false);lamps[i].endRgbProbe(true);}
                         mask=0;return;
                     }
                     handler.postDelayed(this,program.mode==StudioEngine.Mode.ADAPTIVE?30000:75);

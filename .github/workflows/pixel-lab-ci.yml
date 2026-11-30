@@ -20,7 +20,7 @@ jobs:
         run: |
           mkdir -p /tmp/studio-test
           P=source/app/src/main/java/com/bongobrygada/yn360control
-          javac -d /tmp/studio-test "$P/StudioEngine.java" "$P/AudioAnalyzer.java" "$P/Yn360Status.java" source/tests/StudioEngineTest.java
+          javac -d /tmp/studio-test "$P/StudioEngine.java" "$P/AudioAnalyzer.java" "$P/Yn360Status.java" "$P/Yn360RgbFeedback.java" source/tests/StudioEngineTest.java
           java -cp /tmp/studio-test com.bongobrygada.yn360control.StudioEngineTest
       - name: Configure SDK
         run: |

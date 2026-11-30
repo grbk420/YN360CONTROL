@@ -10,6 +10,11 @@ Zmiany:
 - FIRE/CANDLE jako pomarańczowo-czerwony płomień zamiast białej lampy
 - poprawione wartości bieli YN360 0–99 i RGB 0–255
 
+## Dark Studio 1.20
+
+- RGB Lab: selected enabled lamps receive seven ordinary RGB frames (black, R64/R128, G64/G128, B64/B128), held for three seconds each. It replaces the running effect, leaves the final blue output, and records timestamped accepted writes and candidate notifications. No new opcodes or firmware changes.
+- User tests on two units showed F0 A1 eight-byte notifications with a fixed observed suffix 00 5A 00 and consistent dominant channels for red (73/46/46 and 70/47/45), blue (48/48/63 and 45/49/62) and green (49/64/51 and 46/65/50). We display the three candidate bytes, without claiming their scale, optical meaning, or a confirmed relationship with a specific sent packet. Other frames remain raw; AE33 white-state query remains separate. FPS includes idle gaps.
+
 ## Dark Studio 1.19
 
 - Studio Pro: DUO with individual colours, phase delay, cycle and brightness; timeline creator (up to 32 ordered RGB steps, separate lamp levels, fades, save/load and loop); Adaptive Lighting (local clock CCT, mood presets or explicit microphone mode).

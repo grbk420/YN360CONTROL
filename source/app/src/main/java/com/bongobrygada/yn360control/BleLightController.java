@@ -28,6 +28,21 @@ public class BleLightController {
     private long observedAt=0;
     private boolean querySent=false;
     private byte[] lastSceneFrame;
+    private Yn360RgbFeedback.Channels rgbObserved,lastRgbTx;
+    private long rgbObservedAt,rgbTxAt;
+    private final Yn360RgbFeedback.Capture rgbCapture=new Yn360RgbFeedback.Capture();
+    public synchronized void beginRgbProbe(){rgbCapture.begin(SystemClock.elapsedRealtime());}
+    public synchronized void endRgbProbe(boolean completed){rgbCapture.finish(SystemClock.elapsedRealtime(),completed);}
+    public synchronized String rgbProbeReport(){return rgbCapture.report(SystemClock.elapsedRealtime());}
+    private void clearRgbObservation(){endRgbProbe(false);rgbObserved=null;lastRgbTx=null;rgbObservedAt=rgbTxAt=0;}
+    private String rgbObservationLine(){
+        long now=SystemClock.elapsedRealtime();
+        String rx=rgbObserved==null?"F0 A1: brak rozpoznanego odczytu":
+            "F0 A1 (hipoteza RGB): "+rgbObserved.values()+" • "+rgbObserved.dominant()+" • "+Math.max(0,(now-rgbObservedAt)/1000)+" s temu";
+        String tx=lastRgbTx==null?"Ostatni TX RGB: brak":
+            "Ostatni TX RGB (przyjęty przez Android): "+lastRgbTx.values()+" • "+Math.max(0,(now-rgbTxAt)/1000)+" s temu";
+        return rx+"\n"+tx;
+    }
     public synchronized void setAdaptivePacing(boolean enabled){
         if(adaptivePacing!=enabled){adaptivePacing=enabled;paceMs=145;stableWrites=0;lastSceneFrame=null;}
     }
@@ -52,21 +67,25 @@ public class BleLightController {
         long span=lastAcceptedAt-firstAcceptedAt;
         double hz=measuredAccepted>1&&span>0?(measuredAccepted-1)*1000d/span:0;
         return String.format(java.util.Locale.US,
-            "Tryb: %s • odstęp: %d ms\nPrzyjęte przez Android: %d • %.1f ramek/s\nBłędy: %d • timeout ACK: %d • pominięte stare ramki: %d\nŚredni czas ACK: %s\nAA63: %s • %d powiadomień\n%s",
+            "Tryb: %s • odstęp: %d ms\nPrzyjęte przez Android: %d • %.1f ramek/s (z przerwami)\nBłędy: %d • timeout ACK: %d • pominięte stare ramki: %d\nŚredni czas ACK: %s\nAA63: %s • %d powiadomień\n%s",
             adaptivePacing?"adaptacyjny":"standardowy",paceMs,measuredAccepted,hz,measuredErrors,responseTimeouts,droppedFrames,
             ackSamples==0?"brak prób":String.format(java.util.Locale.US,"%.1f ms (%d prób)",meanAckMs,ackSamples),
-            notificationReady?"subskrypcja aktywna":"brak subskrypcji",notificationCount,notificationLog+"\n"+observedStatusLine());
+            notificationReady?"subskrypcja aktywna":"brak subskrypcji",notificationCount,notificationLog+"\n"+observedStatusLine()+"\n"+rgbObservationLine());
     }
     private void congestion(){measuredErrors++;stableWrites=0;paceMs=Math.min(300,paceMs+25);}
-    private void acceptedFrame(){
+    private void acceptedFrame(byte[] data){
         long now=SystemClock.elapsedRealtime();lastAcceptedAt=now;
         if(measuredAccepted++==0)firstAcceptedAt=now;
+        Yn360RgbFeedback.Channels rgb=Yn360RgbFeedback.command(data);
+        if(rgb!=null){lastRgbTx=rgb;rgbTxAt=now;rgbCapture.transmit(rgb,now);}
     }
     private void recordNotification(byte[] value){
         if(value==null)return;
         notificationCount++;
         Yn360Status decoded=Yn360Status.parse(value);
         if(decoded!=null){observedStatus=decoded;observedAt=SystemClock.elapsedRealtime();}
+        Yn360RgbFeedback.Channels rgb=Yn360RgbFeedback.parse(value);
+        if(rgb!=null){rgbObserved=rgb;rgbObservedAt=SystemClock.elapsedRealtime();rgbCapture.receive(rgb,rgbObservedAt);}
         StringBuilder line=new StringBuilder();
         for(int i=0;i<Math.min(value.length,24);i++)line.append(String.format(java.util.Locale.US,"%02X ",value[i]&255));
         String[] old=notificationLog.split("\n");
@@ -198,7 +217,7 @@ public class BleLightController {
     @SuppressWarnings("MissingPermission")
     public synchronized void disconnect(){
         generation++;
-        adaptivePacing=false;notificationReady=false;lastSceneFrame=null;observedStatus=null;querySent=false;
+        adaptivePacing=false;notificationReady=false;lastSceneFrame=null;observedStatus=null;querySent=false;clearRgbObservation();
         ready = false;userEnabled=false;turboStrobe=false; send = null; characteristicProps=0; queue.clear(); priorityQueue.clear(); writing=false; inFlightId++;
         lastConnection="Rozłączona";
         if(gatt != null){ try{gatt.disconnect();}catch(Exception ignored){} try{gatt.close();}catch(Exception ignored){} gatt = null; }
@@ -226,7 +245,7 @@ public class BleLightController {
             } else if(newState==BluetoothProfile.STATE_DISCONNECTED || status!=BluetoothGatt.GATT_SUCCESS){
                 synchronized(BleLightController.this){
                     if(g!=gatt)return;
-                    notificationReady=false;adaptivePacing=false;lastSceneFrame=null;observedStatus=null;querySent=false;
+                    notificationReady=false;adaptivePacing=false;lastSceneFrame=null;observedStatus=null;querySent=false;clearRgbObservation();
                     ready=false;userEnabled=false;turboStrobe=false;send=null;characteristicProps=0;queue.clear();priorityQueue.clear();writing=false;inFlightId++;generation++;
                 }
                 lastConnection="Rozłączona (GATT "+status+")";
@@ -244,7 +263,7 @@ public class BleLightController {
             synchronized(BleLightController.this){
                 BluetoothGattCharacteristic n=s.getCharacteristic(NOTIFY_UUID);
                 BluetoothGattDescriptor d=n==null?null:n.getDescriptor(CCC_UUID);
-                notificationCount=0;notificationLog="Brak powiadomień";observedStatus=null;querySent=false;observedAt=0;
+                notificationCount=0;notificationLog="Brak powiadomień";observedStatus=null;querySent=false;clearRgbObservation();observedAt=0;
                 resetPerformance();
                 try{
                     if(d!=null && (n.getProperties()&BluetoothGattCharacteristic.PROPERTY_NOTIFY)!=0 && g.setCharacteristicNotification(n,true)){
@@ -378,7 +397,7 @@ public class BleLightController {
             io.postDelayed(this::drain,180);
             return;
         }
-        acceptedWrites++;acceptedFrame();
+        acceptedWrites++;acceptedFrame(data);
         if(noResponse)noResponseWrites++;else responseWrites++;
         if(noResponse){
             // No-response writes have no guaranteed completion callback.
