@@ -43,7 +43,7 @@ public final class MusicReactiveController {
     private long proKick=0,proHat=0;
     private int proCount=0;
     public String getAnalysisStatus(){return analysisStatus;}
-    public boolean hasProMode(){return (activeMask&1)!=0&&mode[0]>=13||(activeMask&2)!=0&&mode[1]>=13;}
+    public synchronized boolean hasProMode(){return (activeMask&1)!=0&&mode[0]>=13||(activeMask&2)!=0&&mode[1]>=13;}
 
 
     public MusicReactiveController(BleLightController lamp1,BleLightController lamp2){
@@ -74,7 +74,7 @@ public final class MusicReactiveController {
     }
 
     /** PCM 16-bit mono 16 kHz: estimate kick energy and high-frequency accents. */
-    public void process(short[] pcm,int n){
+    public synchronized void process(short[] pcm,int n){
         if(n<=0||activeMask==0)return;
         long clock=SystemClock.uptimeMillis();
         AudioAnalyzer.Result pro=analyzer.process(pcm,n,clock,sensitivity);

@@ -403,6 +403,14 @@ public class BleLightController {
         writeScene(packet);
     }
 
+    /** Respect the owner’s established CCT workaround for Lamp 2 in adaptive scenes. */
+    public void sceneAdaptiveWhite(int cool,int warm,boolean isLamp2){
+        if(isLamp2&&context.getSharedPreferences("yn360",Context.MODE_PRIVATE).getBoolean("cct_rgb_fallback_2",false)){
+            float total=Math.min(99,cool+warm),fraction=total<=0?0:cool/(float)(cool+warm),level=total/99f;
+            sceneRgb(Math.round((255-28*fraction)*level),Math.round((149+90*fraction)*level),Math.round((80+175*fraction)*level));
+        }else sceneWhite(cool,warm);
+    }
+
     public void rgb(int r,int g,int b){
         if(!userEnabled)return;
         int rr=clamp255(r),gg=clamp255(g),bb=clamp255(b);

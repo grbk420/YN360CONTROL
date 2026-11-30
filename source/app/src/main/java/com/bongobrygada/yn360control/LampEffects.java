@@ -707,7 +707,7 @@ public final class LampEffects {
                         if((mask&(1<<i))==0)continue;
                         if(!lamps[i].isReady()||!lamps[i].isUserEnabled()){stop(1<<i);continue;}
                         StudioEngine.Frame f=program.frame(i,elapsed,StudioEngine.minuteNow());
-                        if(f.white)lamps[i].sceneWhite(f.r,f.g);else lamps[i].sceneRgb(f.r,f.g,f.b);
+                        if(f.white)lamps[i].sceneAdaptiveWhite(f.r,f.g,i==1);else lamps[i].sceneRgb(f.r,f.g,f.b);
                     }
                     if(program.finished(elapsed)){
                         for(int i=0;i<2;i++)if(owner[i]==this){owner[i]=null;lamps[i].setAdaptivePacing(false);}
