@@ -1595,7 +1595,7 @@ public class MainActivity extends Activity {
     private void setupStudioPro(){
         StudioProPanel pro=new StudioProPanel(this,this::startStudioProgram,
             level->{brightness.setProgress(level*255/100);requestMusicLive(MusicReactiveController.MELODIC_TECHNO);});
-        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ STUDIO PRO • v1.21",
+        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ STUDIO PRO • v1.22",
             "Nowe silniki • bez rozbierania lamp • wybierz cel u góry",
             new StudioPresetPanel.Entry("DUO PRO","dwie lampy • przesunięcie",0xFF8989FF,pro::duo),
             new StudioPresetPanel.Entry("SCENE CREATOR","własna oś czasu",0xFF70D6CF,pro::creator),
@@ -1603,7 +1603,8 @@ public class MainActivity extends Activity {
             new StudioPresetPanel.Entry("BLE PERFORMANCE","pomiar i log AA63",0xFFB29AFA,this::showPerformance),
             new StudioPresetPanel.Entry("DJ PRO","mikrofon • profile",0xFFFF73AC,()->showDjPro()),
             new StudioPresetPanel.Entry("BLE TEST","12 s • płynne kolory",0xFF75B9E9,this::confirmBenchmark),
-            new StudioPresetPanel.Entry("RGB LAB","21 / 46 s • mapa i profil F0 A1",0xFF79D4A8,this::showRgbLab));
+            new StudioPresetPanel.Entry("RGB LAB","21 / 46 s • mapa i profil F0 A1",0xFF79D4A8,this::showRgbLab),
+            new StudioPresetPanel.Entry("RGB MONITOR","porównanie TX/RX • bez wysyłania",0xFF70D6CF,this::showRgbMonitor));
     }
     private void showDjPro(){
         String[] genres={"High-Tech Minimal • bas / góra","Hard Techno • mocny puls","Melodic Techno • płynne barwy","Trance • fale","House • groove"};
@@ -1627,6 +1628,18 @@ public class MainActivity extends Activity {
                 startStudioProgram(new StudioEngine.Program(StudioEngine.Mode.BENCHMARK,null,false,1000,0,0,0,35,0),"BLE TEST",false);
                 ui.postDelayed(()->{if(!isFinishing()&&!isDestroyed())showPerformance();},12500);
             }).setNegativeButton("Anuluj",null).show();
+    }
+    private void showRgbMonitor(){
+        String report="RGB MONITOR • profil referencyjny dwóch zbadanych lamp\n\nL1\n"+
+            light1.rgbMonitorReport()+"\n\nL2\n"+light2.rgbMonitorReport()+
+            "\n\nZakres: 0 i 16–255; dopasowanie liniowe dla niezerowych poziomów z marginesem ±2 jednostki RX wokół zakresu obu lamp."+
+            " Porównujemy pierwszy F0 A1 w oknie 250–1000 ms po komendzie poprzedzonej min. 1 s przerwy (lub pierwszym zapisie)."+
+            " Nie jest to dowód wykonania komendy, ACK ani pomiar światła. Przy szybkich efektach i niebadanych poziomach 1–15 nie wydajemy oceny. Monitor niczego nie wysyła ani nie zmienia kolorów.";
+        new AlertDialog.Builder(this).setTitle("RGB MONITOR • stan diagnostyki").setMessage(report)
+            .setPositiveButton("Kopiuj",(d,w)->{android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("YN360 RGB MONITOR",report));})
+            .setNeutralButton("Odśwież",(d,w)->showRgbMonitor())
+            .setNegativeButton("Zamknij",null).show();
     }
     private void showRgbLab(){
         int mask=selectedMask();
@@ -1654,7 +1667,7 @@ public class MainActivity extends Activity {
             }).setNegativeButton("Anuluj",null).show();
     }
     private void showRgbProbeReport(){
-        String report="RGB LAB v1.21 • TX: przyjęcie przez Android • RX: F0 A1\n"+
+        String report="RGB LAB v1.22 • TX: przyjęcie przez Android • RX: F0 A1\n"+
             "RX pokazany w kolejności RGB (bajty ramki RBG). Dane nie są pomiarem optycznym ani ACK. Pierwszy RX po TX to powiązanie czasowe, nie potwierdzenie przyczynowości.\n"+
             "Szybki: 7 kroków co 3 s; pełny: 23 kroki co 2 s (0, R/G/B po 16/32/64/128/192/255, cztery mieszanki 64/128/32, 32/64/128, 128/32/64, 64/64/64).\n\nL1\n"+
             light1.rgbProbeReport()+"\n\nL2\n"+light2.rgbProbeReport();
@@ -1668,7 +1681,7 @@ public class MainActivity extends Activity {
         String transport=(a==0||b==0)?"brak wspólnych danych":Math.abs(a-b)+" ms (ostatnie żądania, nie optyczny sync)";
         String report="L1\n"+light1.performanceReport()+"\n\nL2\n"+light2.performanceReport()+
             "\n\nOdstęp ostatnich przyjętych zapisów: "+transport+
-            "\nACK mierzy Bluetooth, nie reakcję diod. Odczyt stanu AE33 z oryginalnej aplikacji dotyczy bieli i numeru kanału, nie baterii/RGB. F0 A1: mapa R-B-G potwierdzona testem pojedynczych kanałów obu lamp; znaczenie i skala wartości nadal badane. To nie pomiar światła ani ACK. Nieznane ramki pozostają surowe.";
+            "\nACK mierzy Bluetooth, nie reakcję diod. Odczyt stanu AE33 z oryginalnej aplikacji dotyczy bieli i numeru kanału, nie baterii/RGB. F0 A1: mapa R-B-G potwierdzona testem pojedynczych kanałów obu lamp; wartości zgodne z empirycznym profilem, ale ich fizyczna skala pozostaje nieznana. To nie pomiar światła ani ACK. Nieznane ramki pozostają surowe.";
         new AlertDialog.Builder(this).setTitle("BLE Performance • raport").setMessage(report)
             .setPositiveButton("Kopiuj",(d,w)->{android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("YN360 BLE Performance",report));})

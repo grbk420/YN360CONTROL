@@ -33,7 +33,7 @@ final class Yn360RgbFeedback {
         private final List<String> lines=new ArrayList<>();
         private long start=-1,lastTxTime=-1,end=-1;
         private Channels lastTx;
-        private int tx,rx,omitted,txWithRx;
+        private int tx,rx,omitted,txWithRx,profileMatch,profileDeviation,profileOutside;
         private long delaySum,delayMin,delayMax;
         private boolean awaitingFirst;
         private String profile="";
@@ -42,7 +42,7 @@ final class Yn360RgbFeedback {
         private String finalState="";
         void begin(long now,String profile,int planned){
             lines.clear();start=now;lastTxTime=-1;end=-1;lastTx=null;
-            tx=rx=omitted=txWithRx=0;delaySum=delayMax=0;delayMin=Long.MAX_VALUE;
+            tx=rx=omitted=txWithRx=profileMatch=profileDeviation=profileOutside=0;delaySum=delayMax=0;delayMin=Long.MAX_VALUE;
             awaitingFirst=false;running=true;finalState="";this.profile=profile;this.planned=planned;
         }
         void finish(long now,boolean completed){
@@ -56,13 +56,23 @@ final class Yn360RgbFeedback {
         void receive(Channels c,long now){
             if(!running||c==null)return;
             rx++;
+            String profileLine="";
             if(awaitingFirst&&lastTx!=null){
                 awaitingFirst=false;txWithRx++;
                 long delay=Math.max(0,now-lastTxTime);
                 delaySum+=delay;delayMin=Math.min(delayMin,delay);delayMax=Math.max(delayMax,delay);
+                if(delay>=250&&delay<=1000){
+                    Yn360RgbProfile.Comparison compared=Yn360RgbProfile.compare(lastTx,c);
+                    switch(compared.verdict){
+                        case MATCH:profileMatch++;break;
+                        case DEVIATION:profileDeviation++;break;
+                        case OUTSIDE_RANGE:profileOutside++;break;
+                    }
+                    profileLine=" • "+compared.title();
+                }
             }
             add(now,"RX "+c.values()+" • "+c.dominant()+" • raw RBG "+c.rawOrder()+(lastTx==null?" • brak wcześniejszego TX":
-                " • ostatni TX "+lastTx.values()+" ("+Math.max(0,now-lastTxTime)+" ms wcześniej)"));
+                " • ostatni TX "+lastTx.values()+" ("+Math.max(0,now-lastTxTime)+" ms wcześniej)")+profileLine);
         }
         private void add(long now,String line){
             if(lines.size()<LIMIT)lines.add("+"+Math.max(0,now-start)+" ms • "+line);
@@ -77,6 +87,9 @@ final class Yn360RgbFeedback {
             out.append("\nTX z min. jednym RX przed kolejnym TX lub końcem: ").append(txWithRx).append("/").append(tx);
             if(txWithRx>0)out.append("\nOdstęp do pierwszego RX (nie ACK): min ").append(delayMin)
                 .append(" / śr. ").append(Math.round(delaySum/(double)txWithRx)).append(" / max ").append(delayMax).append(" ms");
+            out.append("\nProfil (pierwszy RX 250–1000 ms): zgodne ").append(profileMatch)
+                .append(" • odchylenia ").append(profileDeviation).append(" • poza zakresem ").append(profileOutside)
+                .append(" • pominięte czasowo ").append(txWithRx-profileMatch-profileDeviation-profileOutside);
             if(rx==0)out.append("\nBrak rozpoznanych powiadomień F0 A1.");
             if(omitted>0)out.append("\nLimit logu: pominięto ").append(omitted).append(" wpisów.");
             for(String line:lines)out.append("\n").append(line);

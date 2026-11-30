@@ -10,6 +10,12 @@ Zmiany:
 - FIRE/CANDLE jako pomarańczowo-czerwony płomień zamiast białej lampy
 - poprawione wartości bieli YN360 0–99 i RGB 0–255
 
+## Dark Studio 1.22
+
+- Full profile device validation: L1 22/23, L2 23/23, 45 observed responses. All eight mixed-color observations exactly match measured single-channel values. Across tested nonzero levels 16–255 each channel has an approximately linear response with a separate nonzero intercept; zero maps to zero. L1 B192 is missing, never fabricated. Reference fits use available data only. The physical unit/meaning remains unknown.
+- RGB Monitor is a passive snapshot of the most recent isolated accepted RGB write (minimum 1 second since previous control write), first F0 A1 observed 250–1000 ms later, and agreement/deviation against a two-unit fitted envelope with ±2 RX tolerance. Unmeasured levels 1–15 and rapid transitions are not classified. This is diagnostic only, never automatic calibration, an acknowledgement, optical measurement, or an active control loop. New non-RGB control writes and disconnection invalidate prior comparison; AE33 read-only query does not.
+- RGB Lab includes profile verdict counts for time-correlated observations. The underlying 21/46-second sequences and raw data remain available.
+
 ## Dark Studio 1.21
 
 - Controlled user test: both physical lamps produced 7/7 F0 A1 notifications for the seven known RGB writes. Raw bytes are ordered R, B, G, correcting the earlier provisional RGB assumption; TX remains R, G, B. Strict frame signature unchanged. Example: G64 yielded raw 0/0/58 and 0/0/57; B64 yielded 0/56/0 and 0/57/0. For the 14 notifications, nearest preceding TX offsets were 383–482 ms (mean 426.7 ms); they are not optical latency or a causal acknowledgement. Values are nonlinear and not calibrated brightness.

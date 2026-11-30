@@ -71,6 +71,37 @@ public class StudioEngineTest {
     String log=capture.report(400);
     check(log.contains("przerwany")&&log.contains("TX: 3/3")&&log.contains("RX F0 A1: 4")&&log.contains("40 ms wcześniej")&&log.contains("brak wcześniejszego TX")&&log.contains("końcem: 2/3")&&log.contains("min 40 / śr. 50 / max 60 ms"),"ordered capture");
     capture.begin(500,"test",3);check(capture.report(501).contains("Brak rozpoznanych"),"empty feedback");
+    int[][][] observations={
+      {{51,55,63,80,97,113},{48,51,58,71,83,96},{46,49,56,70,-1,96}},
+      {{48,52,60,77,94,110},{47,50,57,70,83,96},{47,50,57,71,84,97}}
+    };
+    for(int lamp=0;lamp<2;lamp++)for(int c=0;c<3;c++)for(int i=0;i<6;i++)if(observations[lamp][c][i]>=0){
+      int level=levels[i],value=observations[lamp][c][i];
+      Yn360RgbFeedback.Channels sent=new Yn360RgbFeedback.Channels(c==0?level:0,c==1?level:0,c==2?level:0);
+      Yn360RgbFeedback.Channels received=new Yn360RgbFeedback.Channels(c==0?value:0,c==1?value:0,c==2?value:0);
+      check(Yn360RgbProfile.compare(sent,received).verdict==Yn360RgbProfile.Verdict.MATCH,"observed pure level");
+    }
+    int[][][] mixedRx={{{63,71,49},{55,58,70},{80,51,56},{63,58,56}},
+                     {{60,70,50},{52,57,71},{77,50,57},{60,57,57}}};
+    for(int lamp=0;lamp<2;lamp++)for(int i=0;i<4;i++){
+      Yn360RgbFeedback.Channels sent=new Yn360RgbFeedback.Channels(mixes[i][0],mixes[i][1],mixes[i][2]);
+      Yn360RgbFeedback.Channels received=new Yn360RgbFeedback.Channels(mixedRx[lamp][i][0],mixedRx[lamp][i][1],mixedRx[lamp][i][2]);
+      check(Yn360RgbProfile.compare(sent,received).verdict==Yn360RgbProfile.Verdict.MATCH,"mixed reference");
+    }
+    Yn360RgbFeedback.Channels zero=new Yn360RgbFeedback.Channels(0,0,0),red64=new Yn360RgbFeedback.Channels(64,0,0),redRx=new Yn360RgbFeedback.Channels(63,0,0);
+    check(Yn360RgbProfile.compare(zero,zero).verdict==Yn360RgbProfile.Verdict.MATCH,"zero");
+    check(Yn360RgbProfile.compare(red64,zero).verdict==Yn360RgbProfile.Verdict.DEVIATION,"known mismatch");
+    check(Yn360RgbProfile.compare(new Yn360RgbFeedback.Channels(15,0,0),zero).verdict==Yn360RgbProfile.Verdict.OUTSIDE_RANGE,"untested lower levels");
+    Yn360RgbProfile.Monitor monitor=new Yn360RgbProfile.Monitor();
+    monitor.controlWrite(red64,1000);monitor.receive(redRx,1100);
+    check(monitor.report(1200).contains("oczekiwanie"),"too early");
+    monitor.receive(redRx,1430);check(monitor.report(2100).contains("ZGODNY"),"matched monitor");
+    monitor.controlWrite(red64,1500);monitor.receive(redRx,1900);
+    check(monitor.report(2000).contains("szybkie"),"fast writes suppressed");
+    monitor.controlWrite(red64,3000);monitor.receive(redRx,4050);
+    check(monitor.report(4100).contains("brak RX"),"late RX");
+    monitor.controlWrite(null,4300);check(monitor.report(4400).contains("brak ostatniej"),"non-RGB invalidation");
+    monitor.clear();check(monitor.report(10000).contains("brak ostatniej"),"disconnect clears");
     System.out.println("Studio Engine tests passed");
   }
 }

@@ -31,10 +31,14 @@ public class BleLightController {
     private Yn360RgbFeedback.Channels rgbObserved,lastRgbTx;
     private long rgbObservedAt,rgbTxAt;
     private final Yn360RgbFeedback.Capture rgbCapture=new Yn360RgbFeedback.Capture();
+    private final Yn360RgbProfile.Monitor rgbMonitor=new Yn360RgbProfile.Monitor();
+    public synchronized String rgbMonitorReport(){
+        return (ready?"Połączona":"Rozłączona")+" • "+(notificationReady?"AA63 aktywne":"brak AA63")+"\n"+rgbObservationLine()+"\n"+rgbMonitor.report(SystemClock.elapsedRealtime());
+    }
     public synchronized void beginRgbProbe(String profile,int steps){rgbCapture.begin(SystemClock.elapsedRealtime(),profile,steps);}
     public synchronized void endRgbProbe(boolean completed){rgbCapture.finish(SystemClock.elapsedRealtime(),completed);}
     public synchronized String rgbProbeReport(){return rgbCapture.report(SystemClock.elapsedRealtime());}
-    private void clearRgbObservation(){endRgbProbe(false);rgbObserved=null;lastRgbTx=null;rgbObservedAt=rgbTxAt=0;}
+    private void clearRgbObservation(){endRgbProbe(false);rgbObserved=null;lastRgbTx=null;rgbObservedAt=rgbTxAt=0;rgbMonitor.clear();}
     private String rgbObservationLine(){
         long now=SystemClock.elapsedRealtime();
         String rx=rgbObserved==null?"F0 A1: brak rozpoznanego odczytu":
@@ -70,7 +74,7 @@ public class BleLightController {
             "Tryb: %s • odstęp: %d ms\nPrzyjęte przez Android: %d • %.1f ramek/s (z przerwami)\nBłędy: %d • timeout ACK: %d • pominięte stare ramki: %d\nŚredni czas ACK: %s\nAA63: %s • %d powiadomień\n%s",
             adaptivePacing?"adaptacyjny":"standardowy",paceMs,measuredAccepted,hz,measuredErrors,responseTimeouts,droppedFrames,
             ackSamples==0?"brak prób":String.format(java.util.Locale.US,"%.1f ms (%d prób)",meanAckMs,ackSamples),
-            notificationReady?"subskrypcja aktywna":"brak subskrypcji",notificationCount,notificationLog+"\n"+observedStatusLine()+"\n"+rgbObservationLine());
+            notificationReady?"subskrypcja aktywna":"brak subskrypcji",notificationCount,notificationLog+"\n"+observedStatusLine()+"\n"+rgbObservationLine()+"\n"+rgbMonitor.report(SystemClock.elapsedRealtime()));
     }
     private void congestion(){measuredErrors++;stableWrites=0;paceMs=Math.min(300,paceMs+25);}
     private void acceptedFrame(byte[] data){
@@ -78,6 +82,11 @@ public class BleLightController {
         if(measuredAccepted++==0)firstAcceptedAt=now;
         Yn360RgbFeedback.Channels rgb=Yn360RgbFeedback.command(data);
         if(rgb!=null){lastRgbTx=rgb;rgbTxAt=now;rgbCapture.transmit(rgb,now);}
+        // AE33 is read-only. Other accepted writes invalidate previous RGB comparisons.
+        if(!Arrays.equals(data,Yn360Status.query())){
+            rgbMonitor.controlWrite(rgb,now);
+            if(rgb==null){lastRgbTx=null;rgbTxAt=0;}
+        }
     }
     private void recordNotification(byte[] value){
         if(value==null)return;
@@ -85,7 +94,7 @@ public class BleLightController {
         Yn360Status decoded=Yn360Status.parse(value);
         if(decoded!=null){observedStatus=decoded;observedAt=SystemClock.elapsedRealtime();}
         Yn360RgbFeedback.Channels rgb=Yn360RgbFeedback.parse(value);
-        if(rgb!=null){rgbObserved=rgb;rgbObservedAt=SystemClock.elapsedRealtime();rgbCapture.receive(rgb,rgbObservedAt);}
+        if(rgb!=null){rgbObserved=rgb;rgbObservedAt=SystemClock.elapsedRealtime();rgbCapture.receive(rgb,rgbObservedAt);rgbMonitor.receive(rgb,rgbObservedAt);}
         StringBuilder line=new StringBuilder();
         for(int i=0;i<Math.min(value.length,24);i++)line.append(String.format(java.util.Locale.US,"%02X ",value[i]&255));
         String[] old=notificationLog.split("\n");
