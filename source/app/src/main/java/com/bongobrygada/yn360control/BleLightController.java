@@ -63,6 +63,43 @@ public class BleLightController {
         String nr=canUseNoResponse()?"WRITE_NO_RESPONSE":"";
         return response+(response.length()>0&&nr.length()>0?" + ":"")+nr;
     }
+    /**
+     * Passive capability survey for the owner's own lamp. It reads the GATT
+     * service table already discovered by Android; no writes, reads, or
+     * undocumented opcodes are sent to the device.
+     * A writable GATT characteristic does NOT prove per-LED addressing.
+     */
+    public synchronized String gattCapabilityReport(){
+        if(gatt==null || !ready)return "Niepołączona • połącz lampę i spróbuj ponownie";
+        StringBuilder report=new StringBuilder("Usługi Bluetooth (bez wysyłania komend):\n");
+        int serviceCount=0,characteristicCount=0,extraWritable=0;
+        try{
+            for(BluetoothGattService service:gatt.getServices()){
+                if(++serviceCount>24){report.append("... więcej usług pominięto\n");break;}
+                report.append("• Usługa ").append(service.getUuid()).append("\n");
+                for(BluetoothGattCharacteristic characteristic:service.getCharacteristics()){
+                    if(++characteristicCount>80){report.append("... więcej charakterystyk pominięto\n");break;}
+                    int props=characteristic.getProperties();
+                    boolean write=(props&(BluetoothGattCharacteristic.PROPERTY_WRITE|
+                        BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE))!=0;
+                    boolean read=(props&BluetoothGattCharacteristic.PROPERTY_READ)!=0;
+                    boolean notify=(props&(BluetoothGattCharacteristic.PROPERTY_NOTIFY|
+                        BluetoothGattCharacteristic.PROPERTY_INDICATE))!=0;
+                    if(write && !characteristic.getUuid().equals(SEND_UUID))extraWritable++;
+                    report.append("   ").append(characteristic.getUuid()).append(" [")
+                        .append(write?"W ":"").append(read?"R ":"")
+                        .append(notify?"N":"").append("]\n");
+                }
+            }
+        }catch(Exception e){
+            report.append("Odczyt listy nieudany: ").append(e.getClass().getSimpleName()).append("\n");
+        }
+        report.append("Dodatkowe kanały zapisu: ").append(extraWritable).append("\n");
+        report.append("UWAGA: same UUID nie potwierdzają sterowania pojedynczym LED. ")
+            .append("Nie wykonano żadnych nieznanych poleceń.");
+        return report.toString();
+    }
+
     public String debugSnapshot(){
         String address=deviceAddress==null?"nieprzypisana":deviceAddress.substring(Math.max(0,deviceAddress.length()-8));
         String writeMode=lastWriteType==1?"BEZ POTWIERDZENIA":lastWriteType==2?"Z POTWIERDZENIEM":"brak zapisu";
@@ -261,6 +298,14 @@ public class BleLightController {
         if(!userEnabled)return;
         byte[] packet=new byte[]{(byte)0xAE,(byte)0xA1,
             (byte)clamp255(r),(byte)clamp255(g),(byte)clamp255(b),0x56};
+        write(packet);
+    }
+
+    /** Frame animation of the two white LED populations; never persisted. */
+    public void sceneWhite(int cool,int warm){
+        if(!userEnabled)return;
+        byte[] packet=new byte[]{(byte)0xAE,(byte)0xAA,(byte)whiteChannel,
+            (byte)clamp99(cool),(byte)clamp99(warm),0x56};
         write(packet);
     }
 

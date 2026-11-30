@@ -15,7 +15,7 @@ import java.util.Random;
 public final class LampEffects {
     public enum Kind {
         POLICE, DISCO, STROBE, STROBE_TURBO, FLASH, FADE, LIGHTNING, CANDLE,
-        OCEAN, SUNSET, PULSE, TV, NEON, AURORA, BREATHING, SLEEP, DREAM, MOONLIGHT, LAVA, FOREST, DUO_WAVE, STROBE_SNAP, CYBERPUNK, SYNTHWAVE, RAINBOW_FLOW, PLASMA, MATRIX_CODE, NEON_TUNNEL, ARCADE, BOSS_AURA, GALAXY, AQUA_RIPPLE, ICE_CAVE, SPACE_DRIFT, LOFI_NIGHT, COZY_GLOW, DEEP_FOCUS, STARFIELD, DUO_CHASE, CHROMA_SPLIT, NEON_RAVE, LASER_SWAP, TOXIC_GLOW, FIRE_ICE, PIXEL_PARTY, ELECTRIC_STORM, STROBE_RAPID, BEAT_120, BEAT_125, BEAT_130, HOUSE_CHASE, TECHNO_KICK, DISCO_RAINBOW, EDM_DROP, BASS_BOUNCE, KICK_SNARE, DUO_PINGPONG, TRAFFIC_NEON, COMET_TRAIL, HEARTBEAT_DUO, SUNRISE_20, DJ_INTRO, DJ_GROOVE, DJ_TRANSITION, DJ_BUILD_8, DJ_BUILD_16, DJ_PRE_DROP, DJ_DROP, DJ_BREAKDOWN, DJ_OUTRO, DJ_DROP_FLASH, DJ_STROBE_FILL, DJ_LASER_CLASH, DJ_OFFBEAT, HIPHOP_BOOM_BAP, HIPHOP_TRAP_HATS, HIPHOP_BOUNCE, HIPHOP_CHILL, HIPHOP_BREAK, IDENTIFY
+        OCEAN, SUNSET, PULSE, TV, NEON, AURORA, BREATHING, SLEEP, DREAM, MOONLIGHT, LAVA, FOREST, DUO_WAVE, STROBE_SNAP, CYBERPUNK, SYNTHWAVE, RAINBOW_FLOW, PLASMA, MATRIX_CODE, NEON_TUNNEL, ARCADE, BOSS_AURA, GALAXY, AQUA_RIPPLE, ICE_CAVE, SPACE_DRIFT, LOFI_NIGHT, COZY_GLOW, DEEP_FOCUS, STARFIELD, DUO_CHASE, CHROMA_SPLIT, NEON_RAVE, LASER_SWAP, TOXIC_GLOW, FIRE_ICE, PIXEL_PARTY, ELECTRIC_STORM, STROBE_RAPID, BEAT_120, BEAT_125, BEAT_130, HOUSE_CHASE, TECHNO_KICK, DISCO_RAINBOW, EDM_DROP, BASS_BOUNCE, KICK_SNARE, DUO_PINGPONG, TRAFFIC_NEON, COMET_TRAIL, HEARTBEAT_DUO, SUNRISE_20, DJ_INTRO, DJ_GROOVE, DJ_TRANSITION, DJ_BUILD_8, DJ_BUILD_16, DJ_PRE_DROP, DJ_DROP, DJ_BREAKDOWN, DJ_OUTRO, DJ_DROP_FLASH, DJ_STROBE_FILL, DJ_LASER_CLASH, DJ_OFFBEAT, HIPHOP_BOOM_BAP, HIPHOP_TRAP_HATS, HIPHOP_BOUNCE, HIPHOP_CHILL, HIPHOP_BREAK, GROUP_SCAN, IDENTIFY
     }
 
     private static boolean isDj(Kind kind){
@@ -687,6 +687,23 @@ public final class LampEffects {
             if(mask == 0) return;
             long delay;
             switch(kind) {
+                case GROUP_SCAN: {
+                    // Experiments only with EXISTING lamp populations, not individual LEDs:
+                    // warm-white -> cool-white -> RGB. On two lamps, phase 2 is offset.
+                    // Never send undocumented BLE opcodes or force power on.
+                    int phase=step++%3;
+                    int whiteLevel=brightness*44/255;
+                    for(int i=0;i<2;i++){
+                        int bit=1<<i;
+                        if((mask&bit)==0 || !lamps[i].isReady())continue;
+                        int local=(phase+(((mask&3)==3&&i==1)?1:0))%3;
+                        if(local==0)lamps[i].sceneWhite(0,whiteLevel);
+                        else if(local==1)lamps[i].sceneWhite(whiteLevel,0);
+                        else lamps[i].sceneRgb(dim(175),dim(22),dim(105));
+                    }
+                    delay=pace(speed,1150,480);
+                    break;
+                }
                 case IDENTIFY: {
                     if (step >= 6) {
                         for(int i=0;i<2;i++) if(owner[i]==this) owner[i]=null;
