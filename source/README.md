@@ -10,6 +10,12 @@ Zmiany:
 - FIRE/CANDLE jako pomarańczowo-czerwony płomień zamiast białej lampy
 - poprawione wartości bieli YN360 0–99 i RGB 0–255
 
+## Dark Lab 1.23
+
+- Main Dark Lab hub: Room Studio, Flash Studio, DUO Pro, DJ Pro, Scene Creator, Adaptive, STOP and a consolidated Service menu. All previous diagnostics remain in Service, including Pixel Lab group scan.
+- Room Studio: separate color wheels and brightness for L1/L2, six RGB paired moods, side copy/swap, named local saved presets, load/edit/delete. Apply sends only known RGB writes to selected manually enabled lamps and stops their running effects; no other lamp is changed. Room brightness is a software command level, not calibrated light.
+- Flash Studio: custom eight-beat masks per lamp, 40–120 BPM, two smooth pulse shapes, independent palettes, five rhythm templates, named local saves. Peak limited to 65%, low background, no hard rapid strobe. Runs with the existing adaptive whole-lamp scheduler and foreground stop; actual optical timing remains unmeasured.
+
 ## Dark Studio 1.22
 
 - Full profile device validation: L1 22/23, L2 23/23, 45 observed responses. All eight mixed-color observations exactly match measured single-channel values. Across tested nonzero levels 16–255 each channel has an approximately linear response with a separate nonzero intercept; zero maps to zero. L1 B192 is missing, never fabricated. Reference fits use available data only. The physical unit/meaning remains unknown.

@@ -1580,31 +1580,60 @@ public class MainActivity extends Activity {
             new StudioPresetPanel.Entry("◉ POLICE","niebieski / czerwony",0xFF8FAAFF,
                 ()->launchPreset(LampEffects.Kind.POLICE,"Police",selectedMask(),170,48))
         );
-        StudioPresetPanel.insert(this,R.id.catDualBody,
-            "🧪 PIXEL LAB • EKSPERYMENT",
-            "Nie są to osobne piksele. Testuje grupy RGB, ciepłych i chłodnych LED. "
-                +"Zmiany kanałów mogą nie być płynne na wszystkich YN360.",
-            new StudioPresetPanel.Entry("✦ GROUP SCAN","RGB → ciepłe → zimne",0xFF63D9DB,
-                ()->launchPreset(LampEffects.Kind.GROUP_SCAN,
-                    "Group Scan (3 grupy)",selectedMask(),130,24)),
-            new StudioPresetPanel.Entry("⌕ MAPA BLE","bezpieczny odczyt GATT",0xFFB4A1FF,
-                ()->showPixelCapabilityReport())
-        );
     }
 
     private void setupStudioPro(){
         StudioProPanel pro=new StudioProPanel(this,this::startStudioProgram,
             level->{brightness.setProgress(level*255/100);requestMusicLive(MusicReactiveController.MELODIC_TECHNO);});
-        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ STUDIO PRO • v1.22",
-            "Nowe silniki • bez rozbierania lamp • wybierz cel u góry",
+        DarkLabPanel lab=new DarkLabPanel(this,this::applyDarkRoom,this::startDarkFlash);
+        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ DARK LAB • v1.23",
+            "Twoje studio światła • własne nastroje, rytm i sceny • wybierz cel u góry",
+            new StudioPresetPanel.Entry("ROOM STUDIO","dwie barwy • własne zapisy",0xFFFFB46A,()->lab.room(selectedMask())),
+            new StudioPresetPanel.Entry("FLASH STUDIO","BPM • 8 kroków • puls",0xFFFF73AC,()->lab.flash(selectedMask())),
             new StudioPresetPanel.Entry("DUO PRO","dwie lampy • przesunięcie",0xFF8989FF,pro::duo),
+            new StudioPresetPanel.Entry("DJ PRO","mikrofon • profile",0xFFDC76ED,this::showDjPro),
             new StudioPresetPanel.Entry("SCENE CREATOR","własna oś czasu",0xFF70D6CF,pro::creator),
-            new StudioPresetPanel.Entry("ADAPTIVE","doba i nastrój",0xFFFFB46A,pro::adaptive),
-            new StudioPresetPanel.Entry("BLE PERFORMANCE","pomiar i log AA63",0xFFB29AFA,this::showPerformance),
-            new StudioPresetPanel.Entry("DJ PRO","mikrofon • profile",0xFFFF73AC,()->showDjPro()),
-            new StudioPresetPanel.Entry("BLE TEST","12 s • płynne kolory",0xFF75B9E9,this::confirmBenchmark),
-            new StudioPresetPanel.Entry("RGB LAB","21 / 46 s • mapa i profil F0 A1",0xFF79D4A8,this::showRgbLab),
-            new StudioPresetPanel.Entry("RGB MONITOR","porównanie TX/RX • bez wysyłania",0xFF70D6CF,this::showRgbMonitor));
+            new StudioPresetPanel.Entry("ADAPTIVE","doba i nastrój",0xFF8CA8FF,pro::adaptive),
+            new StudioPresetPanel.Entry("STOP","zatrzymaj wybrane efekty",0xFFF07880,()->stopFx(true)),
+            new StudioPresetPanel.Entry("SERWIS","diagnostyka i Pixel Lab",0xFF75B9E9,this::showDarkLabService));
+    }
+    private void showDarkLabService(){
+        new AlertDialog.Builder(this).setTitle("Dark Lab • serwis")
+            .setItems(new String[]{"BLE Performance","BLE Test • 12 s","RGB Lab • 21 / 46 s","RGB Monitor","Mapa BLE (GATT)","Pixel Lab • Group Scan"},(d,i)->{
+                switch(i){
+                    case 0:showPerformance();break;case 1:confirmBenchmark();break;case 2:showRgbLab();break;
+                    case 3:showRgbMonitor();break;case 4:showPixelCapabilityReport();break;
+                    case 5:launchPreset(LampEffects.Kind.GROUP_SCAN,"Group Scan (3 grupy)",selectedMask(),130,24);break;
+                }
+            }).setNegativeButton("Zamknij",null).show();
+    }
+    private boolean darkLabReady(int mask){
+        if(enabledMask(mask)==mask)return true;
+        Toast.makeText(this,"Połącz i ręcznie włącz "+targetLabel(mask),Toast.LENGTH_LONG).show();return false;
+    }
+    private void stopDarkLabTarget(int mask){
+        if(palettePending!=null){ui.removeCallbacks(palettePending);palettePending=null;}
+        lampEffects.stop(mask);stopMusicForMask(mask);
+    }
+    private boolean applyDarkRoom(DarkLabEngine.Room room,String name,int mask){
+        if(!darkLabReady(mask))return false;
+        stopDarkLabTarget(mask);
+        for(int i=0;i<2;i++)if((mask&(1<<i))!=0){
+            StudioEngine.Frame f=room.frame(i);
+            draftMode[i]=DRAFT_RGB;draftRgb[i][0]=f.r;draftRgb[i][1]=f.g;draftRgb[i][2]=f.b;
+            (i==0?light1:light2).setModeRgb(f.r,f.g,f.b);
+        }
+        status.setText("ROOM STUDIO • "+name+" • "+targetLabel(mask));
+        Toast.makeText(this,"Wysłano ustawienie "+name+" • "+targetLabel(mask),Toast.LENGTH_SHORT).show();
+        return true;
+    }
+    private boolean startDarkFlash(DarkLabEngine.Flash flash,String name,int mask){
+        if(!darkLabReady(mask))return false;
+        stopDarkLabTarget(mask);
+        int active=lampEffects.startProgram(StudioEngine.Program.flash(flash),mask);
+        if(active!=mask){lampEffects.stop(active);Toast.makeText(this,"Utracono połączenie z wybraną lampą",Toast.LENGTH_SHORT).show();return false;}
+        if(!ensureEffectsForeground())return false;
+        status.setText("▶ FLASH STUDIO • "+name+" • "+flash.bpm+" BPM • "+targetLabel(active));return true;
     }
     private void showDjPro(){
         String[] genres={"High-Tech Minimal • bas / góra","Hard Techno • mocny puls","Melodic Techno • płynne barwy","Trance • fale","House • groove"};
@@ -1667,7 +1696,7 @@ public class MainActivity extends Activity {
             }).setNegativeButton("Anuluj",null).show();
     }
     private void showRgbProbeReport(){
-        String report="RGB LAB v1.22 • TX: przyjęcie przez Android • RX: F0 A1\n"+
+        String report="RGB LAB v1.23 • TX: przyjęcie przez Android • RX: F0 A1\n"+
             "RX pokazany w kolejności RGB (bajty ramki RBG). Dane nie są pomiarem optycznym ani ACK. Pierwszy RX po TX to powiązanie czasowe, nie potwierdzenie przyczynowości.\n"+
             "Szybki: 7 kroków co 3 s; pełny: 23 kroki co 2 s (0, R/G/B po 16/32/64/128/192/255, cztery mieszanki 64/128/32, 32/64/128, 128/32/64, 64/64/64).\n\nL1\n"+
             light1.rgbProbeReport()+"\n\nL2\n"+light2.rgbProbeReport();

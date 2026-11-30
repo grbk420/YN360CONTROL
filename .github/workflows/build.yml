@@ -40,17 +40,17 @@ jobs:
       - name: Upload stable APK
         uses: actions/upload-artifact@v4
         with:
-          name: YN360-Control-v1.22-final
+          name: YN360-Control-v1.23-final
           path: source/app/build/outputs/apk/release/app-release.apk
-      - name: Publish FINAL v1.22 APK
+      - name: Publish FINAL v1.23 APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp source/app/build/outputs/apk/release/app-release.apk YN360-Control-v1.22.apk
-          if gh release view v1.22.0 >/dev/null 2>&1; then
-            gh release upload v1.22.0 YN360-Control-v1.22.apk --clobber
+          cp source/app/build/outputs/apk/release/app-release.apk YN360-Control-v1.23.apk
+          if gh release view v1.23.0 >/dev/null 2>&1; then
+            gh release upload v1.23.0 YN360-Control-v1.23.apk --clobber
           else
-            gh release create v1.22.0 YN360-Control-v1.22.apk \
-              --title "YN360 Control FINAL v1.22" \
-              --notes "Dark Studio v1.22: passive RGB Monitor compares isolated TX and time-correlated F0 A1 against an empirical two-unit profile, based on 45 observed responses. No optical calibration, automatic correction or new lamp commands. Existing controls, modes, signing and settings preserved."
+            gh release create v1.23.0 YN360-Control-v1.23.apk \
+              --title "YN360 Control FINAL v1.23" \
+              --notes "Dark Lab v1.23: Room Studio with separate lamp color wheels, brightness, built-in moods, saved custom presets; Flash Studio with 8-step independent rhythm, 40–120 BPM, gentle pulses, saved custom sequences. Dark Lab hub and separate service menu. Known whole-lamp commands only; all prior modes and signing preserved."
           fi

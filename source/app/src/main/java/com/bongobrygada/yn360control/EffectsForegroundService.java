@@ -94,7 +94,10 @@ public final class EffectsForegroundService extends Service {
     @Override public void onDestroy(){
         active=false;
         handler.removeCallbacks(monitor);
-        LightingSession.get(this).effects.stop(3);
+        // Normal idle shutdown must not cancel pending static Room Studio writes.
+        // On unexpected service destruction still stop genuinely running scenes.
+        LightingSession session=LightingSession.get(this);
+        if(session.hasRunningScenes())session.effects.stop(3);
         super.onDestroy();
     }
     @Override public IBinder onBind(Intent intent){return null;}
