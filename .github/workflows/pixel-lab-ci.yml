@@ -1,7 +1,7 @@
-name: Pixel Lab compile check
+name: Studio Pro compile check
 on:
   push:
-    branches: [feature/pixel-lab-v118]
+    branches: [feature/pixel-lab-v118, feature/studio-pro-v119]
   pull_request:
     branches: [main]
 jobs:
@@ -16,6 +16,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Test studio and audio math
+        run: |
+          mkdir -p /tmp/studio-test
+          P=source/app/src/main/java/com/bongobrygada/yn360control
+          javac -d /tmp/studio-test "$P/StudioEngine.java" "$P/AudioAnalyzer.java" "$P/Yn360Status.java" source/tests/StudioEngineTest.java
+          java -cp /tmp/studio-test com.bongobrygada.yn360control.StudioEngineTest
       - name: Configure SDK
         run: |
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV

@@ -40,17 +40,17 @@ jobs:
       - name: Upload stable APK
         uses: actions/upload-artifact@v4
         with:
-          name: YN360-Control-v1.18-final
+          name: YN360-Control-v1.19-final
           path: source/app/build/outputs/apk/release/app-release.apk
-      - name: Publish FINAL v1.18 APK
+      - name: Publish FINAL v1.19 APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp source/app/build/outputs/apk/release/app-release.apk YN360-Control-v1.18.apk
-          if gh release view v1.18.0 >/dev/null 2>&1; then
-            gh release upload v1.18.0 YN360-Control-v1.18.apk --clobber
+          cp source/app/build/outputs/apk/release/app-release.apk YN360-Control-v1.19.apk
+          if gh release view v1.19.0 >/dev/null 2>&1; then
+            gh release upload v1.19.0 YN360-Control-v1.19.apk --clobber
           else
-            gh release create v1.18.0 YN360-Control-v1.18.apk \
-              --title "YN360 Control FINAL v1.18" \
-              --notes "YN360 Dark Studio v1.18 Pixel Lab: experimental RGB-warm-cool LED group scanning for one or two independently controlled lamps; passive read-only Bluetooth GATT capability mapper for each lamp. No undocumented commands, firmware writes, or claimed per-pixel support. Existing presets and BLE controls retained; physical lamp validation required."
+            gh release create v1.19.0 YN360-Control-v1.19.apk \
+              --title "YN360 Control FINAL v1.19" \
+              --notes "Dark Studio v1.19: adaptive BLE pacing, original protocol status query and diagnostics, five DJ LIVE genre profiles with BPM and three-band analysis, DUO Pro, saved multi-step Scene Creator and Adaptive Lighting. Existing modes, signing and settings preserved. Physical lamp testing required."
           fi
