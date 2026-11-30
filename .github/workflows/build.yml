@@ -40,17 +40,17 @@ jobs:
       - name: Upload stable APK
         uses: actions/upload-artifact@v4
         with:
-          name: YN360-Control-v1.17-final
+          name: YN360-Control-v1.18-final
           path: source/app/build/outputs/apk/release/app-release.apk
-      - name: Publish FINAL v1.17 APK
+      - name: Publish FINAL v1.18 APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp source/app/build/outputs/apk/release/app-release.apk YN360-Control-v1.17.apk
-          if gh release view v1.17.0 >/dev/null 2>&1; then
-            gh release upload v1.17.0 YN360-Control-v1.17.apk --clobber
+          cp source/app/build/outputs/apk/release/app-release.apk YN360-Control-v1.18.apk
+          if gh release view v1.18.0 >/dev/null 2>&1; then
+            gh release upload v1.18.0 YN360-Control-v1.18.apk --clobber
           else
-            gh release create v1.17.0 YN360-Control-v1.17.apk \
-              --title "YN360 Control FINAL v1.17" \
-              --notes "YN360 Dark Studio v1.17: new DUO six presets, FLASH six presets, ambient mood effects, four static evening room lights on the home screen and saved room favorites. Dual-lamp scenes require both devices to be connected and on. Original controls and prior effects remain available. Hardware BLE checks are recommended."
+            gh release create v1.18.0 YN360-Control-v1.18.apk \
+              --title "YN360 Control FINAL v1.18" \
+              --notes "YN360 Dark Studio v1.18 Pixel Lab: experimental RGB-warm-cool LED group scanning for one or two independently controlled lamps; passive read-only Bluetooth GATT capability mapper for each lamp. No undocumented commands, firmware writes, or claimed per-pixel support. Existing presets and BLE controls retained; physical lamp validation required."
           fi
