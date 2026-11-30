@@ -6,7 +6,7 @@ import java.util.ArrayList;
 
 /** Software timeline. All outputs are ordinary whole-lamp RGB or CCT frames. */
 final class StudioEngine {
-    enum Mode { DUO, TIMELINE, ADAPTIVE, BENCHMARK }
+    enum Mode { DUO, TIMELINE, ADAPTIVE, BENCHMARK, RGB_PROBE }
     static final class Frame {
         final int r,g,b; final boolean white;
         Frame(int r,int g,int b,boolean white){this.r=r;this.g=g;this.b=b;this.white=white;}
@@ -31,12 +31,18 @@ final class StudioEngine {
             this.loop=loop;this.periodMs=clamp(period,1000,30000);this.offsetMs=clamp(offset,0,30000);
             this.left=left;this.right=right;this.level=clamp(level,0,100);this.style=style;
             long total=0;for(Step s:this.steps)total+=s.durationMs;
-            durationMs=mode==Mode.BENCHMARK?12000:mode==Mode.TIMELINE?total:Long.MAX_VALUE;
+            durationMs=mode==Mode.BENCHMARK?12000:mode==Mode.RGB_PROBE?21000:mode==Mode.TIMELINE?total:Long.MAX_VALUE;
         }
         boolean finished(long elapsed){return !loop&&elapsed>=durationMs;}
         Frame frame(int lamp,long elapsed,int minute){
             elapsed=Math.max(0,elapsed);
             if(mode==Mode.ADAPTIVE)return adaptive(minute,level,style,lamp);
+            if(mode==Mode.RGB_PROBE){
+                int step=(int)Math.min(6,elapsed/3000);
+                if(step==0)return new Frame(0,0,0,false);
+                int value=step%2==1?64:128;
+                return new Frame(step<=2?value:0,step>=3&&step<=4?value:0,step>=5?value:0,false);
+            }
             if(mode==Mode.BENCHMARK){
                 // Low brightness, smooth color change; never a strobe or unknown opcode.
                 double f=(1-Math.cos(elapsed*2*Math.PI/4000))/2;
