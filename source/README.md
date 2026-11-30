@@ -10,6 +10,11 @@ Zmiany:
 - FIRE/CANDLE jako pomarańczowo-czerwony płomień zamiast białej lampy
 - poprawione wartości bieli YN360 0–99 i RGB 0–255
 
+## Dark Lab 1.24
+
+- Show Director: five editable club arrangements, up to 16 ordered musical sections (1–32 bars each), 60–160 BPM software timeline, six color pairs, 1–65% command-level cap, optional looping, named local saved shows. Live panel shows section, bar, beat and remaining time, offers pause/resume, previous/next section, restart, and selected-target stop. Shared two-lamp show controls require both lamps selected. Actual optical synchronization is unmeasured; the timeline does not listen to music.
+- DJ Pro Live Deck: five microphone-driven genre profiles, shared palette, sensitivity and output controls, start/switch and stop, local analysis display with estimated BPM. Microphone starts only after explicit user action/permission; no audio saved. Other existing controls and all diagnostics retained.
+
 ## Dark Lab 1.23
 
 - Main Dark Lab hub: Room Studio, Flash Studio, DUO Pro, DJ Pro, Scene Creator, Adaptive, STOP and a consolidated Service menu. All previous diagnostics remain in Service, including Pixel Lab group scan.
