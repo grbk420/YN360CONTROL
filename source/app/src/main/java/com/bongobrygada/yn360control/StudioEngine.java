@@ -6,7 +6,7 @@ import java.util.ArrayList;
 
 /** Software timeline. All outputs are ordinary whole-lamp RGB or CCT frames. */
 final class StudioEngine {
-    enum Mode { DUO, TIMELINE, ADAPTIVE, BENCHMARK, RGB_PROBE, RGB_PROFILE, FLASH }
+    enum Mode { DUO, TIMELINE, ADAPTIVE, BENCHMARK, RGB_PROBE, RGB_PROFILE, FLASH, SHOW }
     private static final int[] PROFILE_LEVELS={16,32,64,128,192,255};
     private static final int[][] PROFILE_MIX={{64,128,32},{32,64,128},{128,32,64},{64,64,64}};
     static final int PROFILE_STEPS=1+3*PROFILE_LEVELS.length+PROFILE_MIX.length;
@@ -31,24 +31,27 @@ final class StudioEngine {
         final int periodMs,offsetMs,left,right,level,style;
         final long durationMs;
         final DarkLabEngine.Flash flash;
+        final ShowEngine.Config show;
         Program(Mode mode,List<Step> steps,boolean loop,int period,int offset,int left,int right,int level,int style){
-            this(mode,steps,loop,period,offset,left,right,level,style,null);
+            this(mode,steps,loop,period,offset,left,right,level,style,null,null);
         }
-        private Program(Mode mode,List<Step> steps,boolean loop,int period,int offset,int left,int right,int level,int style,DarkLabEngine.Flash flash){
-            this.flash=flash;
+        private Program(Mode mode,List<Step> steps,boolean loop,int period,int offset,int left,int right,int level,int style,DarkLabEngine.Flash flash,ShowEngine.Config show){
+            this.flash=flash;this.show=show;
             this.mode=mode;this.steps=steps==null?new ArrayList<>():new ArrayList<>(steps);
             this.loop=loop;this.periodMs=clamp(period,1000,30000);this.offsetMs=clamp(offset,0,30000);
             this.left=left;this.right=right;this.level=clamp(level,0,100);this.style=style;
             long total=0;for(Step s:this.steps)total+=s.durationMs;
-            durationMs=mode==Mode.BENCHMARK?12000:mode==Mode.RGB_PROBE?21000:mode==Mode.RGB_PROFILE?PROFILE_STEPS*PROFILE_STEP_MS:mode==Mode.TIMELINE?total:Long.MAX_VALUE;
+            durationMs=mode==Mode.SHOW?show.durationMs:mode==Mode.BENCHMARK?12000:mode==Mode.RGB_PROBE?21000:mode==Mode.RGB_PROFILE?PROFILE_STEPS*PROFILE_STEP_MS:mode==Mode.TIMELINE?total:Long.MAX_VALUE;
         }
-        static Program flash(DarkLabEngine.Flash config){return new Program(Mode.FLASH,null,true,1000,0,0,0,100,0,config);}
+        static Program flash(DarkLabEngine.Flash config){return new Program(Mode.FLASH,null,true,1000,0,0,0,100,0,config,null);}
+        static Program show(ShowEngine.Config config){return new Program(Mode.SHOW,null,config.loop,1000,0,0,0,100,0,null,config);}
         boolean isRgbProbe(){return mode==Mode.RGB_PROBE||mode==Mode.RGB_PROFILE;}
         int probeSteps(){return mode==Mode.RGB_PROFILE?PROFILE_STEPS:7;}
         String probeName(){return mode==Mode.RGB_PROFILE?"Pełny profil 46 s":"Szybki test 21 s";}
         boolean finished(long elapsed){return !loop&&elapsed>=durationMs;}
         Frame frame(int lamp,long elapsed,int minute){
             elapsed=Math.max(0,elapsed);
+            if(mode==Mode.SHOW)return show.frame(lamp,elapsed);
             if(mode==Mode.FLASH)return flash.frame(lamp,elapsed);
             if(mode==Mode.ADAPTIVE)return adaptive(minute,level,style,lamp);
             if(mode==Mode.RGB_PROFILE){

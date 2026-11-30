@@ -40,17 +40,17 @@ jobs:
       - name: Upload stable APK
         uses: actions/upload-artifact@v4
         with:
-          name: YN360-Control-v1.23-final
+          name: YN360-Control-v1.24-final
           path: source/app/build/outputs/apk/release/app-release.apk
-      - name: Publish FINAL v1.23 APK
+      - name: Publish FINAL v1.24 APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp source/app/build/outputs/apk/release/app-release.apk YN360-Control-v1.23.apk
-          if gh release view v1.23.0 >/dev/null 2>&1; then
-            gh release upload v1.23.0 YN360-Control-v1.23.apk --clobber
+          cp source/app/build/outputs/apk/release/app-release.apk YN360-Control-v1.24.apk
+          if gh release view v1.24.0 >/dev/null 2>&1; then
+            gh release upload v1.24.0 YN360-Control-v1.24.apk --clobber
           else
-            gh release create v1.23.0 YN360-Control-v1.23.apk \
-              --title "YN360 Control FINAL v1.23" \
-              --notes "Dark Lab v1.23: Room Studio with separate lamp color wheels, brightness, built-in moods, saved custom presets; Flash Studio with 8-step independent rhythm, 40–120 BPM, gentle pulses, saved custom sequences. Dark Lab hub and separate service menu. Known whole-lamp commands only; all prior modes and signing preserved."
+            gh release create v1.24.0 YN360-Control-v1.24.apk \
+              --title "YN360 Control FINAL v1.24" \
+              --notes "Dark Lab v1.24: Show Director with five club presets, editable 4/4 sections, local named shows, pause/resume, next/previous and restart; DJ Pro Live Deck with microphone profile, palette, sensitivity, brightness and local analysis status. Known whole-lamp commands, all prior features and signing preserved."
           fi

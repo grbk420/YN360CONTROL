@@ -145,11 +145,31 @@ public final class LampEffects {
         stop(active);
         Session session=new Session(Kind.STUDIO_PROGRAM,active,255,50,0,0,0);
         session.program=program;
+        if(program.mode==StudioEngine.Mode.SHOW)session.showClock=new ShowEngine.Clock(SystemClock.uptimeMillis());
         for(int i=0;i<2;i++)if((active&(1<<i))!=0){owner[i]=session;lamps[i].setAdaptivePacing(true);if(program.isRgbProbe())lamps[i].beginRgbProbe(program.probeName(),program.probeSteps());}
         handler.post(session);
         return active;
     }
 
+    public String showStatus(int mask){
+        StringBuilder text=new StringBuilder();long now=SystemClock.uptimeMillis();
+        for(int i=0;i<2;i++)if((mask&(1<<i))!=0){
+            if(text.length()>0)text.append("\n\n");
+            Session s=owner[i];text.append("L").append(i+1).append(" • ");
+            if(s==null||s.showClock==null)text.append("Brak aktywnego pokazu");
+            else text.append(s.showClock.held()?"PAUZA\n":"LIVE\n").append(s.program.show.status(s.showClock.elapsed(now)));
+        }
+        return text.toString();
+    }
+    public String controlShow(int mask,ShowEngine.Action action){
+        HashSet<Session> sessions=new HashSet<>();
+        for(int i=0;i<2;i++)if((mask&(1<<i))!=0&&owner[i]!=null&&owner[i].showClock!=null)sessions.add(owner[i]);
+        if(sessions.isEmpty())return "Brak aktywnego pokazu";
+        // Never seek/pause the other lamp in a shared show unless both are selected.
+        for(Session s:sessions)if((s.mask&~mask)!=0)return "Wybierz Obie, aby sterować wspólnym pokazem";
+        long now=SystemClock.uptimeMillis();for(Session s:sessions)s.showClock.action(s.program.show,action,now);
+        return null;
+    }
     /** Short UI status for the selected lamp(s), including build-up countdown. */
     public String getDjStatus(int selectedMask){
         for(int i=0;i<2;i++){
@@ -271,6 +291,7 @@ public final class LampEffects {
     private final class Session implements Runnable {
         final Kind kind;
         StudioEngine.Program program;
+        ShowEngine.Clock showClock;
         volatile int mask;
         final int brightness;
         volatile int speed;
@@ -703,7 +724,8 @@ public final class LampEffects {
             long delay;
             switch(kind) {
                 case STUDIO_PROGRAM: {
-                    long elapsed=SystemClock.uptimeMillis()-startedAt;
+                    long now=SystemClock.uptimeMillis();
+                    long elapsed=showClock==null?now-startedAt:showClock.elapsed(now);
                     for(int i=0;i<2;i++){
                         if((mask&(1<<i))==0)continue;
                         if(!lamps[i].isReady()||!lamps[i].isUserEnabled()){stop(1<<i);continue;}

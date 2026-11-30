@@ -114,6 +114,20 @@ public class StudioEngineTest {
     DarkLabEngine.Flash limited=new DarkLabEngine.Flash(0xffffff,0xffffff,100,500,0xff,0xff,1);
     check(limited.bpm==120&&limited.brightness==65,"flash limits");
     check(limited.frame(0,250).r<=165&&limited.frame(0,0).r<30,"peak and background");
+    ShowEngine.Config show=new ShowEngine.Config("test",Arrays.asList(new ShowEngine.Section(ShowEngine.Stage.INTRO,1),new ShowEngine.Section(ShowEngine.Stage.DROP,2)),120,50,0,false);
+    check(show.durationMs==6000&&show.position(1999).index==0&&show.position(2000).index==1,"show bar boundaries");
+    check(show.position(2500).beat==1&&show.seek(1000,ShowEngine.Action.NEXT)==2000,"show beat and next");
+    check(show.seek(3500,ShowEngine.Action.PREVIOUS)==0&&show.seek(3500,ShowEngine.Action.RESTART)==0,"show previous and restart");
+    ShowEngine.Clock clock=new ShowEngine.Clock(100);
+    clock.action(show,ShowEngine.Action.HOLD,1100);check(clock.held()&&clock.elapsed(2500)==1000,"hold freezes");
+    clock.action(show,ShowEngine.Action.HOLD,2500);check(!clock.held()&&clock.elapsed(3000)==1500,"resume keeps position");
+    clock.action(show,ShowEngine.Action.NEXT,3000);check(clock.elapsed(3000)==2000,"seek clock");
+    ShowEngine.Config looping=new ShowEngine.Config("loop",show.sections,120,65,0,true);
+    check(looping.position(6000).index==0&&looping.position(6000).cycle==1,"show loop");
+    StudioEngine.Program sp=StudioEngine.Program.show(show);check(!sp.finished(5999)&&sp.finished(6000),"show duration");
+    check(sp.frame(0,3000,0).r!=sp.frame(1,3000,0).r||sp.frame(0,3000,0).b!=sp.frame(1,3000,0).b,"show duo");
+    for(int t=0;t<6000;t+=25){StudioEngine.Frame f=sp.frame(0,t,0);check(f.r<=128&&f.g<=128&&f.b<=128&&!f.white,"show capped output");}
+    check(ShowEngine.template(0).size()==8&&ShowEngine.template(4).size()==8,"five curated shows");
     System.out.println("Studio Engine tests passed");
   }
 }
