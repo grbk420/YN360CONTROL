@@ -106,6 +106,7 @@ public class MainActivity extends Activity {
     };
     private Button target1, target2, targetBoth;
     private int selectedTargetMask=1;
+    private int quickRoomId=-1,quickRoomMask=0,quickRoomLevel=80;
     private int manualMode = 0; // 0 = white, 1 = RGB
     private static final int DRAFT_NONE=-1,DRAFT_CCT=0,DRAFT_RGB=1;
     private final int[] draftMode={DRAFT_NONE,DRAFT_NONE};
@@ -1540,9 +1541,10 @@ public class MainActivity extends Activity {
 
     // Dark Studio: curated presets are kept separate from the long list of manual effects.
     private void setupStudioPresets(){
-        StudioPresetPanel.insert(this,R.id.quickPresetHost,
+        quickRoomLevel=Math.max(0,Math.min(100,prefs.getInt("quick_room_level",80)));
+        LinearLayout quick=StudioPresetPanel.insert(this,R.id.quickPresetHost,
             "✦ SZYBKIE SCENY • POKÓJ",
-            "Spokojne, stałe światło RGB • działa na wybranej lampie lub na obu",
+            "Stałe światło • jasne sceny korzystają z białych LED (jeśli obsługiwane) • wybierz cel u góry",
             new StudioPresetPanel.Entry("☾ WIECZÓR","ciepły bursztyn",0xFFFFAA52,
                 ()->applyRoomPreset(0)),
             new StudioPresetPanel.Entry("▣ KINO","przygaszony fiolet",0xFFA87CFA,
@@ -1550,8 +1552,26 @@ public class MainActivity extends Activity {
             new StudioPresetPanel.Entry("✧ RELAKS","delikatny turkus",0xFF50D6CC,
                 ()->applyRoomPreset(2)),
             new StudioPresetPanel.Entry("◕ NOC","łagodna czerwień",0xFFF07880,
-                ()->applyRoomPreset(3))
+                ()->applyRoomPreset(3)),
+            new StudioPresetPanel.Entry("☀ JASNY POKÓJ","mocna biel neutralna",0xFFF1F5FF,()->applyRoomPreset(4)),
+            new StudioPresetPanel.Entry("☕ CIEPŁY DOM","przyjemna ciepła biel",0xFFFFCC83,()->applyRoomPreset(5)),
+            new StudioPresetPanel.Entry("✦ FOCUS","chłodniejsze światło",0xFFB7DCFF,()->applyRoomPreset(6)),
+            new StudioPresetPanel.Entry("☾ ZŁOTA GODZINA","ciepłe światło RGB",0xFFFFB56A,()->applyRoomPreset(7))
         );
+        if(quick!=null){
+            TextView quickLevel=new TextView(this);quickLevel.setTextColor(0xFFF7F5FF);quickLevel.setText("Jasność scen: "+quickRoomLevel+"%");
+            quick.addView(quickLevel);
+            SeekBar quickSlider=new SeekBar(this);quickSlider.setMax(100);quickSlider.setProgress(quickRoomLevel);quick.addView(quickSlider);
+            TextView help=new TextView(this);help.setTextSize(11);help.setTextColor(0xFFB9C4DB);help.setText("Suwak po puszczeniu stosuje ostatnią szybką scenę na tym samym włączonym celu. Gdy zmienisz lampę, wybierz scenę ponownie.");quick.addView(help);
+            quickSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                public void onProgressChanged(SeekBar s,int progress,boolean user){if(user){quickRoomLevel=progress;quickLevel.setText("Jasność scen: "+progress+"%");}}
+                public void onStartTrackingTouch(SeekBar s){}
+                public void onStopTrackingTouch(SeekBar s){
+                    prefs.edit().putInt("quick_room_level",quickRoomLevel).apply();
+                    if(quickRoomId>=0&&quickRoomMask==selectedMask()&&enabledMask(quickRoomMask)==quickRoomMask)applyRoomPreset(quickRoomId);
+                }
+            });
+        }
         StudioPresetPanel.insert(this,R.id.catAmbientBody,
             "☾ AMBIENT • GOTOWE NASTROJE",
             "Łagodne sceny bez stroboskopu • wybierz lampę u góry",
@@ -1608,13 +1628,13 @@ public class MainActivity extends Activity {
             public String action(int mask,ShowEngine.Action command){return lampEffects.controlShow(mask,command);}
             public void stop(int mask){stopDarkLabTarget(mask);status.setText("SHOW • zatrzymano "+targetLabel(mask));}
         });
-        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ DARK LAB • v1.29",
+        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ DARK LAB • v1.30",
             "Twoje studio światła • własne nastroje, rytm i sceny • wybierz cel u góry",
             new StudioPresetPanel.Entry("ROOM STUDIO","dwie barwy • własne zapisy",0xFFFFB46A,()->lab.room(selectedMask())),
             new StudioPresetPanel.Entry("FLASH STUDIO","BPM • 8 kroków • puls",0xFFFF73AC,()->lab.flash(selectedMask())),
             new StudioPresetPanel.Entry("DUO PRO","dwie lampy • przesunięcie",0xFF8989FF,pro::duo),
             new StudioPresetPanel.Entry("DJ PRO 3.0","5 różnych silników • LIVE",0xFFDC76ED,this::showDjPro),
-            new StudioPresetPanel.Entry("LIVE PERFORMANCE","MANUAL 2.0 • rytm i routing",0xFFEE776A,this::showManualPerformance),
+            new StudioPresetPanel.Entry("LIVE PERFORMANCE","STAGE 3.0 • AUTO DUO / SOLO",0xFFEE776A,this::showManualPerformance),
             new StudioPresetPanel.Entry("SHOW DIRECTOR","pokazy • sekcje • LIVE",0xFFFFB46A,()->director.open(selectedMask())),
             new StudioPresetPanel.Entry("SCENE CREATOR","własna oś czasu",0xFF70D6CF,pro::creator),
             new StudioPresetPanel.Entry("ADAPTIVE","doba i nastrój",0xFF8CA8FF,pro::adaptive),
@@ -1899,40 +1919,41 @@ public class MainActivity extends Activity {
             .show();
     }
 
-    private static final String[] ROOM_NAMES={"Wieczór","Kino","Relaks","Noc"};
+    private static final String[] ROOM_NAMES={"Wieczór","Kino","Relaks","Noc","Jasny pokój","Ciepły dom","Focus","Złota godzina"};
     private static final int[][] ROOM_RGB={
-        {120,50,12},{39,14,76},{17,67,65},{48,5,8}
+        {255,114,30},{130,52,245},{52,210,204},{130,12,22},{255,255,255},{255,200,139},{218,235,255},{255,168,75}
     };
+    private static int roomWhiteTemp(int id){return id==4?128:id==5?12:id==6?225:-1;}
     private void applyRoomPreset(int id){
         if(id<0||id>=ROOM_RGB.length)return;
         int mask=selectedMask();
-        if(enabledMask(mask)!=mask){
-            status.setText("Najpierw połącz i włącz "+targetLabel(mask)+" • preset nie uruchomiony");
-            Toast.makeText(this,"Najpierw połącz i włącz wybrane lampy",Toast.LENGTH_LONG).show();
+        if(readyMask(mask)!=mask){
+            status.setText("Najpierw połącz "+targetLabel(mask)+" • preset nie uruchomiony");
+            Toast.makeText(this,"Najpierw połącz wybrane lampy",Toast.LENGTH_LONG).show();
             return;
         }
-        if(palettePending!=null){ui.removeCallbacks(palettePending);palettePending=null;}
-        lampEffects.stop(mask);
-        stopMusicForMask(mask);
-        int[] rgb=ROOM_RGB[id];
-        manualMode=1;
-        brightness.setProgress(255);
-        slidersFromPalette=true;
-        red.setProgress(rgb[0]);green.setProgress(rgb[1]);blue.setProgress(rgb[2]);
-        slidersFromPalette=false;
-        paletteR=rgb[0];paletteG=rgb[1];paletteB=rgb[2];
-        updatePreview(rgb[0],rgb[1],rgb[2]);
-        for(int i=0;i<2;i++)if((mask&(1<<i))!=0){
-            draftMode[i]=DRAFT_RGB;
-            draftRgb[i][0]=rgb[0];draftRgb[i][1]=rgb[1];draftRgb[i][2]=rgb[2];
+        stopDarkLabTarget(mask);
+        forMask(mask,l->l.setUserEnabled(true));
+        int temp=roomWhiteTemp(id),level=Math.round(quickRoomLevel*255/100f);
+        if(temp>=0){
+            manualMode=0;
+            whiteTemp.setProgress(temp);brightnessCct.setProgress(level);
+            stageWhite(mask);applyWhiteToMask(mask,true);showTab(1);
+        }else{
+            int[] rgb=ROOM_RGB[id];
+            manualMode=1;brightness.setProgress(level);
+            slidersFromPalette=true;
+            red.setProgress(rgb[0]);green.setProgress(rgb[1]);blue.setProgress(rgb[2]);
+            slidersFromPalette=false;
+            paletteR=rgb[0];paletteG=rgb[1];paletteB=rgb[2];
+            updatePreview(rgb[0],rgb[1],rgb[2]);stageRgb(mask);
+            forMask(mask,l->l.setModeRgb(scaled(rgb[0]),scaled(rgb[1]),scaled(rgb[2])));showTab(0);
         }
-        forMask(mask,l->l.setModeRgb(rgb[0],rgb[1],rgb[2]));
+        quickRoomId=id;quickRoomMask=mask;
         if(!lightingSession.hasRunningScenes()){
-            try{stopService(new Intent(this,EffectsForegroundService.class));}
-            catch(Exception ignored){}
+            try{stopService(new Intent(this,EffectsForegroundService.class));}catch(Exception ignored){}
         }
-        showTab(0);
-        status.setText("☾ "+ROOM_NAMES[id]+" • "+targetLabel(mask)+" • światło stałe");
+        status.setText("☾ "+ROOM_NAMES[id]+" • "+targetLabel(mask)+" • "+quickRoomLevel+"%");
         rememberFavorite("ROOM:"+id,"☾ "+ROOM_NAMES[id]);
     }
 
