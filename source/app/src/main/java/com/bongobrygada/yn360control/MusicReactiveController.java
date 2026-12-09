@@ -41,6 +41,16 @@ public final class MusicReactiveController {
     private AudioAnalyzer analyzer=new AudioAnalyzer();
     private volatile String analysisStatus="DJ 3.0 • oczekuję na muzykę";
     private final DjProfileEngine proEngine=new DjProfileEngine();
+    private final LivePadEngine livePads=new LivePadEngine();
+    public synchronized boolean pressLivePad(int pad,int mask){
+        if(mask==0||(activeMask&mask)!=mask)return false;
+        for(int i=0;i<2;i++)if((mask&(1<<i))!=0&&(mode[i]<HIGH_TECH_MINIMAL||!lamps[i].isReady()||!lamps[i].isUserEnabled()))return false;
+        livePads.press(pad,mask,SystemClock.uptimeMillis());return true;
+    }
+    public synchronized void releaseLivePad(int pad){livePads.release(pad,SystemClock.uptimeMillis());}
+    public synchronized void clearLivePads(int mask){livePads.clear(mask);}
+    public synchronized void setLivePadColor(int pad,int color){livePads.setColor(pad,color);}
+    public synchronized int getLivePadColor(int pad){return livePads.color(pad);}
     public String getAnalysisStatus(){return analysisStatus;}
     public synchronized boolean hasProMode(){return (activeMask&1)!=0&&mode[0]>=13||(activeMask&2)!=0&&mode[1]>=13;}
 
@@ -49,6 +59,7 @@ public final class MusicReactiveController {
         lamps=new BleLightController[]{lamp1,lamp2};
     }
     public synchronized void start(int mask,int newMode,int newSensitivity,int newBrightness){
+        livePads.clear(mask);
         if(activeMask==0){analyzer=new AudioAnalyzer();proEngine.reset();lastFrame=0;analysisStatus="DJ 3.0 • oczekuję na muzykę";}
         for(int i=0;i<2;i++)if((mask&(1<<i))!=0){
             if(lamps[i].isReady()&&lamps[i].isUserEnabled()){
@@ -75,7 +86,7 @@ public final class MusicReactiveController {
     public String profileLabel(int mode){
         return mode>=HIGH_TECH_MINIMAL&&mode<=HOUSE?DjProfileEngine.NAMES[mode-HIGH_TECH_MINIMAL]:mode<0?"nieaktywna":"inny tryb MUSIC LIVE";
     }
-    public synchronized void stop(int mask){for(int i=0;i<2;i++)if((activeMask&mask&(1<<i))!=0){lamps[i].cancelPending();lamps[i].setAdaptivePacing(false);}activeMask&=~mask;}
+    public synchronized void stop(int mask){livePads.clear(mask);for(int i=0;i<2;i++)if((activeMask&mask&(1<<i))!=0){lamps[i].cancelPending();lamps[i].setAdaptivePacing(false);}activeMask&=~mask;}
     public synchronized boolean isActive(){return activeMask!=0;}
     public int getMask(){return activeMask;}
     public int getActivity(){return activity;}
@@ -93,6 +104,7 @@ public final class MusicReactiveController {
         long clock=SystemClock.uptimeMillis();
         AudioAnalyzer.Result pro=analyzer.process(pcm,n,clock,sensitivity);
         proEngine.update(pro,clock);
+        livePads.audio(pro,clock);
         analysisStatus=String.format(java.util.Locale.US,"DJ 3.0 • %s • BPM %s (%d%%)\nBAS %d%%  ŚREDNIE %d%%  GÓRA %d%%",
             pro.phase.name(),pro.bpm==0?"—":String.valueOf(pro.bpm),pro.confidence,
             (int)(pro.bass*100),(int)(pro.mid*100),(int)(pro.high*100));
@@ -226,6 +238,7 @@ public final class MusicReactiveController {
         DjProfileEngine.Output out=proEngine.render(genre-HIGH_TECH_MINIMAL,i,duet,proDynamics,
             selected>0?PALETTE_HUES[selected]:null,now);
         int col=Color.HSVToColor(new float[]{out.hue,out.saturation,(float)(out.value*brightness/255d)});
+        col=livePads.render(i,col,brightness,now);
         lamps[i].sceneRgb(Color.red(col),Color.green(col),Color.blue(col));
     }
 }

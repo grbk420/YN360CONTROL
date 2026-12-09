@@ -40,17 +40,17 @@ jobs:
       - name: Upload stable APK
         uses: actions/upload-artifact@v4
         with:
-          name: YN360-Control-v1.25-final
+          name: YN360-Control-v1.26-final
           path: source/app/build/outputs/apk/release/app-release.apk
-      - name: Publish FINAL v1.25 APK
+      - name: Publish FINAL v1.26 APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp source/app/build/outputs/apk/release/app-release.apk YN360-Control-v1.25.apk
-          if gh release view v1.25.0 >/dev/null 2>&1; then
-            gh release upload v1.25.0 YN360-Control-v1.25.apk --clobber
+          cp source/app/build/outputs/apk/release/app-release.apk YN360-Control-v1.26.apk
+          if gh release view v1.26.0 >/dev/null 2>&1; then
+            gh release upload v1.26.0 YN360-Control-v1.26.apk --clobber
           else
-            gh release create v1.25.0 YN360-Control-v1.25.apk \
-              --title "YN360 Control FINAL v1.25" \
-              --notes "Dark Lab v1.25: DJ Pro 3.0 with five distinct audio-reactive rhythm/colour engines, kick/hi-hat counterpoint, two-lamp bass accents, melodic smoothing, multi-beat trance waves, house offbeats, live dynamics and instant profile switching for active selected targets. Existing microphone analysis, transport cadence, other modes and signing preserved."
+            gh release create v1.26.0 YN360-Control-v1.26.apk \
+              --title "YN360 Control FINAL v1.26" \
+              --notes "Dark Lab 1.26: nine live performance pads, momentary music-reactive colour overlays, two-lamp kick and hat routing, custom saved colours, smooth return to DJ Pro."
           fi
