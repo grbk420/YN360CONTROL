@@ -29,6 +29,7 @@ final class ManualPerformancePanel {
     private int routing=0;
     private int padMask(int pad){return routing==0?LivePadEngine.route(pad,mask):routing&mask;}
     private boolean running;
+    private final boolean[] wasEnabled=new boolean[2];
     ManualPerformancePanel(Activity activity,BleLightController l1,BleLightController l2,int mask,SharedPreferences prefs,MusicReactiveController music,int brightness){
         this.activity=activity;lamps=new BleLightController[]{l1,l2};this.mask=mask;
         this.prefs=prefs;this.music=music;
@@ -41,15 +42,22 @@ final class ManualPerformancePanel {
         for(int i=0;i<2;i++)if((mask&(1<<i))!=0&&(!lamps[i].isReady()||!lamps[i].isUserEnabled()))return false;
         return mask!=0;
     }
-    void open(){
-        if(!ready())return;
+    boolean open(){
+        for(int i=0;i<2;i++)if((mask&(1<<i))!=0&&!lamps[i].isReady()){
+            new AlertDialog.Builder(activity).setTitle("LIVE PERFORMANCE").setMessage("Lampa rozłączyła się. Połącz ją ponownie.").setPositiveButton("OK",null).show();
+            return false;
+        }
+        if(mask==0)return false;
         running=true;
         for(int i=0;i<2;i++)if((mask&(1<<i))!=0){
-            lamps[i].cancelPending();lamps[i].setAdaptivePacing(true);lamps[i].setModeRgb(0,0,0);last[i]=0;
+            wasEnabled[i]=lamps[i].isUserEnabled();
+            lamps[i].cancelPending();lamps[i].setAdaptivePacing(true);
+            // Opening the deck is explicit consent to use RGB, but never restore a lit preset.
+            lamps[i].setUserEnabled(true);lamps[i].setModeRgb(0,0,0);last[i]=0;
         }
         LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setMotionEventSplittingEnabled(true);body.setPadding(dp(12),dp(10),dp(12),dp(8));
         state=new TextView(activity);state.setText("MANUAL • AUTO OFF • mikrofon wyłączony");body.addView(state);
-        TextView tip=new TextView(activity);tip.setText("Trzymaj = rytm. Puść = ciemność. Białe pulsy nie są przeznaczone dla osób nadwrażliwych na miganie.");body.addView(tip);
+        TextView tip=new TextView(activity);tip.setText("Trzymaj = rytm. Puść = ciemność. Nie trzeba wcześniej włączać światła. Białe pulsy nie są przeznaczone dla osób nadwrażliwych na miganie.");body.addView(tip);
         Spinner route=new Spinner(activity);String[] routes={"SPLIT • kick L1 / hat L2","L1","L2","OBIE"};
         ArrayAdapter<String> routingAdapter=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_item,routes);routingAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);route.setAdapter(routingAdapter);body.addView(route);
         route.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> a,android.view.View v,int pos,long id){if(routing!=pos){clearHeld();routing=pos;}}public void onNothingSelected(AdapterView<?> a){}});
@@ -87,7 +95,7 @@ final class ManualPerformancePanel {
         dialog=new AlertDialog.Builder(activity).setTitle("LIVE PERFORMANCE 2.0").setView(scroll).setPositiveButton("Zakończ",null).create();
         dialog.setOnDismissListener(d->close());
         dialog.setOnKeyListener((d,key,event)->{if(key==android.view.KeyEvent.KEYCODE_BACK){clearHeld();}return false;});
-        dialog.show();ui.post(tick);
+        dialog.show();ui.post(tick);return true;
     }
     private void style(int pad){
         int c=pad==8?0xff303039:0xff000000|colors[pad];Button b=buttons[pad];b.setBackgroundTintList(ColorStateList.valueOf(c));
@@ -125,7 +133,9 @@ final class ManualPerformancePanel {
         running=false;ui.removeCallbacksAndMessages(null);engine.clear();
         for(int i=0;i<2;i++)if((mask&(1<<i))!=0){
             lamps[i].cancelPending();lamps[i].setAdaptivePacing(false);
-            if(lamps[i].isReady()&&lamps[i].isUserEnabled())lamps[i].setModeRgb(0,0,0);
+            if(lamps[i].isReady()&&lamps[i].isUserEnabled()){
+                if(wasEnabled[i])lamps[i].setModeRgb(0,0,0);else lamps[i].off();
+            }
         }
         if(dialog!=null&&dialog.isShowing())dialog.dismiss();
     }
