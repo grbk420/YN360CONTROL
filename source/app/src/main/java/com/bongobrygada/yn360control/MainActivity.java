@@ -24,6 +24,7 @@ public class MainActivity extends Activity {
     private boolean slidersFromPalette=false;
     private int paletteR=255, paletteG=0, paletteB=0;
     private LampEffects lampEffects;
+    private ManualPerformancePanel manualPerformance;
     private SeekBar micSensitivity;
     private SeekBar bpmSlider;
     private EditText bpmInput;
@@ -490,6 +491,7 @@ public class MainActivity extends Activity {
         djUi.post(djTick);
     }
     @Override protected void onStop(){
+        if(manualPerformance!=null)manualPerformance.close();
         if(lightingSession!=null)lightingSession.music.clearLivePads(3);
         timerUi.removeCallbacks(timerTick);
         djUi.removeCallbacks(djTick);
@@ -1598,13 +1600,13 @@ public class MainActivity extends Activity {
             public String action(int mask,ShowEngine.Action command){return lampEffects.controlShow(mask,command);}
             public void stop(int mask){stopDarkLabTarget(mask);status.setText("SHOW • zatrzymano "+targetLabel(mask));}
         });
-        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ DARK LAB • v1.26",
+        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ DARK LAB • v1.27",
             "Twoje studio światła • własne nastroje, rytm i sceny • wybierz cel u góry",
             new StudioPresetPanel.Entry("ROOM STUDIO","dwie barwy • własne zapisy",0xFFFFB46A,()->lab.room(selectedMask())),
             new StudioPresetPanel.Entry("FLASH STUDIO","BPM • 8 kroków • puls",0xFFFF73AC,()->lab.flash(selectedMask())),
             new StudioPresetPanel.Entry("DUO PRO","dwie lampy • przesunięcie",0xFF8989FF,pro::duo),
             new StudioPresetPanel.Entry("DJ PRO 3.0","5 różnych silników • LIVE",0xFFDC76ED,this::showDjPro),
-            new StudioPresetPanel.Entry("LIVE PERFORMANCE","kolorowe pady • dotknij / trzymaj",0xFFEE776A,this::showDjPro),
+            new StudioPresetPanel.Entry("LIVE PERFORMANCE","MANUAL • światło tylko pod palcem",0xFFEE776A,this::showManualPerformance),
             new StudioPresetPanel.Entry("SHOW DIRECTOR","pokazy • sekcje • LIVE",0xFFFFB46A,()->director.open(selectedMask())),
             new StudioPresetPanel.Entry("SCENE CREATOR","własna oś czasu",0xFF70D6CF,pro::creator),
             new StudioPresetPanel.Entry("ADAPTIVE","doba i nastrój",0xFF8CA8FF,pro::adaptive),
@@ -1656,6 +1658,15 @@ public class MainActivity extends Activity {
         if(active!=mask){lampEffects.stop(active);Toast.makeText(this,"Utracono połączenie z wybraną lampą",Toast.LENGTH_SHORT).show();return false;}
         if(!ensureEffectsForeground())return false;
         status.setText("▶ SHOW DIRECTOR • "+show.name+" • "+targetLabel(active));return true;
+    }
+    private void showManualPerformance(){
+        int mask=selectedMask();
+        if(!darkLabReady(mask))return;
+        if(manualPerformance!=null)manualPerformance.close();
+        stopDarkLabTarget(mask);
+        manualPerformance=new ManualPerformancePanel(this,light1,light2,mask,prefs,lightingSession.music,brightness.getProgress());
+        manualPerformance.open();
+        status.setText("LIVE PERFORMANCE • MANUAL • "+targetLabel(mask));
     }
     private void showDjPro(){
         final int mask=selectedMask();
@@ -1948,6 +1959,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy(){
+        if(manualPerformance!=null)manualPerformance.close();
         if(palettePending!=null)ui.removeCallbacks(palettePending);
         lightingSession.detach(lightingObserver);
         if(!lightingSession.hasBackgroundWork()){
