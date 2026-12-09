@@ -188,8 +188,19 @@ public class StudioEngineTest {
     manual.setBpm(120);manual.pressRouted(0,2,10000);
     check(manual.frame(0,166,manualColors,10000)==0&&manual.frame(1,166,manualColors,10000)>manual.frame(1,166,manualColors,10250),"kick held contrast and custom routing");
     manual.release(0);manualColors[7]=0xffffff;manual.pressRouted(7,3,11000);
-    int white=manual.frame(0,166,manualColors,11000),dim=manual.frame(0,166,manualColors,11250);
-    check((white&255)==((white>>8)&255)&&(white&255)==(white>>16)&&white>dim*8,"white drop contrast");
+    int white=manual.frame(0,166,manualColors,11000);
+    check((white&255)==((white>>8)&255)&&(white&255)==(white>>16),"white drop colour");
+    check((white&255)<60&&manual.dropHeldMs(13000)==2000,"drop starts low and hold progress");
+    int early=0,late=0;boolean leftLeads=false,rightLeads=false;
+    for(int t=0;t<7500;t+=25){
+      int aDrop=manual.frame(0,166,manualColors,11000+t)&255,bDrop=manual.frame(1,166,manualColors,11000+t)&255;
+      check(aDrop<=166&&bDrop<=166&&aDrop+bDrop>0,"dual drop bounded and no simultaneous blackout");
+      if(t<1000)early=Math.max(early,Math.max(aDrop,bDrop));
+      if(t>=5000){late=Math.max(late,Math.max(aDrop,bDrop));leftLeads|=aDrop>bDrop*3;rightLeads|=bDrop>aDrop*3;}
+    }
+    check(late>early*2&&leftLeads&&rightLeads,"drop ramp and alternation");
+    manual.release(7);check(manual.frame(0,166,manualColors,19000)==0&&manual.dropHeldMs(19000)==-1,"drop release");
+    manual.pressRouted(7,2,20000);check(manual.frame(0,166,manualColors,25000)==0&&manual.frame(1,166,manualColors,25000)>0,"solo drop fallback");
     manual.clear();check(manual.frame(0,166,manualColors,12000)==0,"manual black idle after pulses");
     System.out.println("Studio Engine tests passed");
   }

@@ -30,9 +30,9 @@ final class StudioPresetPanel {
         g.setStroke(dp(a,1),stroke);
         return g;
     }
-    static void insert(Activity activity,int containerId,String heading,String subtitle,Entry... entries){
+    static LinearLayout insert(Activity activity,int containerId,String heading,String subtitle,Entry... entries){
         LinearLayout host=activity.findViewById(containerId);
-        if(host==null)return;
+        if(host==null)return null;
         LinearLayout panel=new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
         int pad=dp(activity,14);
@@ -91,5 +91,6 @@ final class StudioPresetPanel {
             panel.addView(row,rowParams);
         }
         host.addView(panel,0,panelParams);
+        return panel;
     }
 }

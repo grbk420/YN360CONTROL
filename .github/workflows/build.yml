@@ -40,17 +40,17 @@ jobs:
       - name: Upload stable APK
         uses: actions/upload-artifact@v4
         with:
-          name: YN360-Control-v1.29-final
+          name: YN360-Control-v1.30-final
           path: source/app/build/outputs/apk/release/app-release.apk
-      - name: Publish FINAL v1.29 APK
+      - name: Publish FINAL v1.30 APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp source/app/build/outputs/apk/release/app-release.apk YN360-Control-v1.29.apk
-          if gh release view v1.29.0 >/dev/null 2>&1; then
-            gh release upload v1.29.0 YN360-Control-v1.29.apk --clobber
+          cp source/app/build/outputs/apk/release/app-release.apk YN360-Control-v1.30.apk
+          if gh release view v1.30.0 >/dev/null 2>&1; then
+            gh release upload v1.30.0 YN360-Control-v1.30.apk --clobber
           else
-            gh release create v1.29.0 YN360-Control-v1.29.apk \
-              --title "YN360 Control FINAL v1.29" \
-              --notes "Dark Lab 1.29: fix manual panel opening while connected lamps are dark; explicit connection dialog when no lamp is ready."
+            gh release create v1.30.0 YN360-Control-v1.30.apk \
+              --title "YN360 Control FINAL v1.30" \
+              --notes "Dark Lab 1.30 Stage Edition: progressive white DROP with complementary dual-lamp crossfades and solo fallback, connection-aware manual deck, brighter quick room scenes, native CCT presets and saved scene brightness."
           fi
