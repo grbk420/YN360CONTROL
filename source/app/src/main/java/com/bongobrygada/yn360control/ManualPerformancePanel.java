@@ -26,8 +26,8 @@ final class ManualPerformancePanel {
     private AlertDialog dialog;
     private TextView state;
     private int brightness;
-    private int routing=0;
-    private int padMask(int pad){return routing==0?LivePadEngine.route(pad,mask):routing&mask;}
+    private int routing=0,availableMask;
+    private int padMask(int pad){return routing==0?LivePadEngine.route(pad,availableMask):routing&availableMask;}
     private boolean running;
     private final boolean[] wasEnabled=new boolean[2];
     ManualPerformancePanel(Activity activity,BleLightController l1,BleLightController l2,int mask,SharedPreferences prefs,MusicReactiveController music,int brightness){
@@ -38,9 +38,10 @@ final class ManualPerformancePanel {
         engine.setBpm(prefs.getInt("manual_pad_bpm",120));
     }
     private int dp(int d){return Math.round(d*activity.getResources().getDisplayMetrics().density);}
-    private boolean ready(){
-        for(int i=0;i<2;i++)if((mask&(1<<i))!=0&&(!lamps[i].isReady()||!lamps[i].isUserEnabled()))return false;
-        return mask!=0;
+    private int currentAvailable(){
+        int available=0;
+        for(int i=0;i<2;i++)if((mask&(1<<i))!=0&&lamps[i].isReady()&&lamps[i].isUserEnabled())available|=1<<i;
+        return available;
     }
     boolean open(){
         for(int i=0;i<2;i++)if((mask&(1<<i))!=0&&!lamps[i].isReady()){
@@ -48,7 +49,7 @@ final class ManualPerformancePanel {
             return false;
         }
         if(mask==0)return false;
-        running=true;
+        running=true;availableMask=mask;
         for(int i=0;i<2;i++)if((mask&(1<<i))!=0){
             wasEnabled[i]=lamps[i].isUserEnabled();
             lamps[i].cancelPending();lamps[i].setAdaptivePacing(true);
@@ -56,9 +57,9 @@ final class ManualPerformancePanel {
             lamps[i].setUserEnabled(true);lamps[i].setModeRgb(0,0,0);last[i]=0;
         }
         LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setMotionEventSplittingEnabled(true);body.setPadding(dp(12),dp(10),dp(12),dp(8));
-        state=new TextView(activity);state.setText("MANUAL • AUTO OFF • mikrofon wyłączony");body.addView(state);
-        TextView tip=new TextView(activity);tip.setText("Trzymaj = rytm. Puść = ciemność. Nie trzeba wcześniej włączać światła. Białe pulsy nie są przeznaczone dla osób nadwrażliwych na miganie.");body.addView(tip);
-        Spinner route=new Spinner(activity);String[] routes={"SPLIT • kick L1 / hat L2","L1","L2","OBIE"};
+        state=new TextView(activity);state.setText("STAGE • "+(mask==3?"AUTO DUO":"AUTO SOLO")+" • cisza świetlna");body.addView(state);
+        TextView tip=new TextView(activity);tip.setText("Trzymaj = rytm. DROP narasta przez 5 s; przy dwóch lampach automatycznie przechodzi w naprzemienną falę. Puść = ciemność. Nie używaj pulsów przy nadwrażliwości na miganie.");body.addView(tip);
+        Spinner route=new Spinner(activity);String[] routes={"AUTO • DUO / SOLO","L1","L2","OBIE"};
         ArrayAdapter<String> routingAdapter=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_item,routes);routingAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);route.setAdapter(routingAdapter);body.addView(route);
         route.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> a,android.view.View v,int pos,long id){if(routing!=pos){clearHeld();routing=pos;}}public void onNothingSelected(AdapterView<?> a){}});
         for(int row=0;row<3;row++){
@@ -70,7 +71,8 @@ final class ManualPerformancePanel {
                 b.setOnTouchListener((v,e)->{
                     int action=e.getActionMasked(),idx=e.getActionIndex();
                     if(action==MotionEvent.ACTION_DOWN){
-                        pointer[0]=e.getPointerId(idx);v.getParent().requestDisallowInterceptTouchEvent(true);v.setPressed(true);v.setAlpha(.65f);engine.pressRouted(pad,padMask(pad),SystemClock.uptimeMillis());render();return true;
+                        int target=padMask(pad);if(target==0){Toast.makeText(activity,"Wybrana lampa niedostępna • wybierz AUTO",Toast.LENGTH_SHORT).show();return true;}
+                        pointer[0]=e.getPointerId(idx);v.getParent().requestDisallowInterceptTouchEvent(true);v.setPressed(true);v.setAlpha(.65f);engine.pressRouted(pad,target,SystemClock.uptimeMillis());render();return true;
                     }
                     if(action==MotionEvent.ACTION_CANCEL||(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP)&&e.getPointerId(idx)==pointer[0]){
                         pointer[0]=-1;engine.release(pad);v.setPressed(false);v.setAlpha(1f);render();return true;
@@ -92,7 +94,7 @@ final class ManualPerformancePanel {
         speed.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int progress,boolean user){int v=60+progress;engine.setBpm(v);tempo.setText("Tempo: "+v+" BPM");if(user)prefs.edit().putInt("manual_pad_bpm",v).apply();}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
         Button edit=new Button(activity);edit.setAllCaps(false);edit.setText("Kolory padów");body.addView(edit);edit.setOnClickListener(v->{clearHeld();editColors();});
         ScrollView scroll=new ScrollView(activity);scroll.setFillViewport(false);scroll.addView(body);
-        dialog=new AlertDialog.Builder(activity).setTitle("LIVE PERFORMANCE 2.0").setView(scroll).setPositiveButton("Zakończ",null).create();
+        dialog=new AlertDialog.Builder(activity).setTitle("LIVE PERFORMANCE 3.0 • STAGE").setView(scroll).setPositiveButton("Zakończ",null).create();
         dialog.setOnDismissListener(d->close());
         dialog.setOnKeyListener((d,key,event)->{if(key==android.view.KeyEvent.KEYCODE_BACK){clearHeld();}return false;});
         dialog.show();ui.post(tick);return true;
@@ -117,16 +119,24 @@ final class ManualPerformancePanel {
     private void clearHeld(){engine.clear();for(Button b:buttons)if(b!=null){b.setPressed(false);b.setAlpha(1f);}render();}
     private void render(){
         if(!running)return;
-        if(!ready()){close();Toast.makeText(activity,"Utracono połączenie • MANUAL zatrzymany",Toast.LENGTH_SHORT).show();return;}
+        int available=currentAvailable();
+        if(available==0){close();Toast.makeText(activity,"Utracono połączenie • MANUAL zatrzymany",Toast.LENGTH_SHORT).show();return;}
+        if(available!=availableMask){
+            // Require a new gesture after a disconnect rather than unexpectedly moving a held light to another fixture.
+            engine.clear();availableMask=available;routing=0;
+            for(Button b:buttons)if(b!=null){b.setPressed(false);b.setAlpha(1f);}
+            Toast.makeText(activity,"Zmiana połączenia • puść pady i zagraj ponownie",Toast.LENGTH_SHORT).show();
+        }
         long now=SystemClock.uptimeMillis();
-        for(int i=0;i<2;i++)if((mask&(1<<i))!=0){
+        for(int i=0;i<2;i++)if((availableMask&(1<<i))!=0){
             int rgb=engine.frame(i,brightness,colors,now);
             if(rgb==last[i])continue;
             if(rgb==0)lamps[i].setModeRgb(0,0,0); // prioritise release; clear stale colour frames
             else lamps[i].sceneRgb((rgb>>16)&255,(rgb>>8)&255,rgb&255);
             last[i]=rgb;
         }
-        if(state!=null){String s="AUTO OFF";for(int i=0;i<2;i++)if((mask&(1<<i))!=0)s+="  • L"+(i+1)+(last[i]==0?" ciemna":" aktywna");state.setText(s);}
+        if(state!=null){long held=engine.dropHeldMs(now);String s=(availableMask==3?"DUO":"SOLO")+" • "+(held<0?"MANUAL":held<5000?"DROP BUILD "+Math.min(100,held/50)+"%":"DROP PEAK");
+            for(int i=0;i<2;i++)if((availableMask&(1<<i))!=0)s+="  • L"+(i+1)+(last[i]==0?" ciemna":" aktywna");state.setText(s); }
     }
     void close(){
         if(!running)return;
