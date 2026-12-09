@@ -27,7 +27,7 @@ public class MainActivity extends Activity {
     private ManualPerformancePanel manualPerformance;
     private AlertDialog lampPicker;
     private Runnable stopLampScan;
-    private int pairingEpoch;
+    private final int[] pairingEpoch={0,0};
     private SeekBar micSensitivity;
     private SeekBar bpmSlider;
     private EditText bpmInput;
@@ -566,7 +566,7 @@ public class MainActivity extends Activity {
         stopDarkLabTarget(mask);cancelTimer(mask);cancelForMask(mask);
     }
     private void forgetPairTarget(int mask){
-        pairingEpoch++;stopPairTarget(mask);
+        for(int i=0;i<2;i++)if((mask&(1<<i))!=0)pairingEpoch[i]++;stopPairTarget(mask);
         SharedPreferences.Editor ed=prefs.edit();
         if((mask&1)!=0){light1.disconnect();ed.remove(PREF_L1).remove(PREF_L1_NAME);}
         if((mask&2)!=0){light2.disconnect();ed.remove(PREF_L2).remove(PREF_L2_NAME);}
@@ -575,7 +575,7 @@ public class MainActivity extends Activity {
     }
     private void showPairTools(){
         String a=light1.connectionAddress(),b=light2.connectionAddress();
-        String summary="L1: "+(a==null?"brak":a)+"\nL2: "+(b==null?"brak":b)+"\nTest używa stałych kolorów, bez migania.";
+        String summary="L1: "+(a==null?"brak":a)+"\nL2: "+(b==null?"brak":b)+"\nJeśli obie lampy reagują razem, sprawdź ich fizyczne kanały: L1 = H1, L2 = H2. Test używa stałych kolorów, bez migania.";
         new AlertDialog.Builder(this).setTitle("Lampy • przypisania").setMessage(summary)
             .setPositiveButton("Test L1 / L2",(d,w)->showIsolationTest())
             .setNeutralButton("Reset obu",(d,w)->new AlertDialog.Builder(this).setTitle("Zresetować przypisania L1 i L2?")
@@ -627,11 +627,6 @@ public class MainActivity extends Activity {
                 if(LampPairing.conflicts(c.device.getAddress(),otherSaved,otherLamp.connectionAddress()))continue;
                 if(LampPairing.likely(c.name,c.advertisesYnService)||otherDevices.isChecked())rows.add(c);
             }
-            rows.sort((a,b)->{
-                int pa=a.advertisesYnService?0:LampPairing.likely(a.name,false)?1:2;
-                int pb=b.advertisesYnService?0:LampPairing.likely(b.name,false)?1:2;
-                return pa==pb?Integer.compare(b.rssi,a.rssi):Integer.compare(pa,pb);
-            });
             for(Candidate c:rows)labels.add((c.name==null||c.name.trim().isEmpty()?"BLE bez nazwy":c.name)+" • "+c.rssi+" dBm\n"+c.device.getAddress()+" • "+(c.advertisesYnService?"usługa YN360":LampPairing.likely(c.name,false)?"prawdopodobna lampa":"niezweryfikowane"));
             listAdapter.notifyDataSetChanged();
         };
@@ -669,12 +664,12 @@ public class MainActivity extends Activity {
             }
             int bit=slot==1?1:2;stopPairTarget(bit);
             BleLightController lamp=slot==1?light1:light2;
-            final int epoch=++pairingEpoch;lamp.connect(c.device);
+            final int epoch=++pairingEpoch[slot-1];lamp.connect(c.device);
             String address=c.device.getAddress();String name=c.name==null?"YN360":c.name;
             status.setText("Sprawdzam tylko wybraną lampę • "+shortMac(address));
             long deadline=SystemClock.uptimeMillis()+12000;
             Runnable verify=new Runnable(){public void run(){
-                if(epoch!=pairingEpoch||isFinishing())return;
+                if(epoch!=pairingEpoch[slot-1]||isFinishing())return;
                 if(lamp.isReady()&&LampPairing.same(address,lamp.connectionAddress())){
                     if(LampPairing.conflicts(address,prefs.getString(slot==1?PREF_L2:PREF_L1,null),otherLamp.connectionAddress())){lamp.disconnect();status.setText("Konflikt adresów • użyj resetu");return;}
                     prefs.edit().putString(slot==1?PREF_L1:PREF_L2,address).putString(slot==1?PREF_L1_NAME:PREF_L2_NAME,name).apply();
