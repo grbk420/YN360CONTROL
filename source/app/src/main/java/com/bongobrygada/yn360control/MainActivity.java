@@ -285,6 +285,7 @@ public class MainActivity extends Activity {
         micSensitivity.setProgress(prefs.getInt("mic_sensitivity",65));
         lightingSession.music.setSensitivity(micSensitivity.getProgress());
         lightingSession.music.setProDynamics(prefs.getInt("dj_pro_dynamics",75));
+        for(int p=0;p<8;p++)lightingSession.music.setLivePadColor(p,prefs.getInt("live_pad_color_"+p,LivePadEngine.DEFAULTS[p]));
         micSensitivity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             @Override public void onProgressChanged(SeekBar bar,int value,boolean user){
                 if(user){
@@ -489,6 +490,7 @@ public class MainActivity extends Activity {
         djUi.post(djTick);
     }
     @Override protected void onStop(){
+        if(lightingSession!=null)lightingSession.music.clearLivePads(3);
         timerUi.removeCallbacks(timerTick);
         djUi.removeCallbacks(djTick);
         if(timerReceiverRegistered){unregisterReceiver(timerReceiver);timerReceiverRegistered=false;}
@@ -1596,12 +1598,13 @@ public class MainActivity extends Activity {
             public String action(int mask,ShowEngine.Action command){return lampEffects.controlShow(mask,command);}
             public void stop(int mask){stopDarkLabTarget(mask);status.setText("SHOW • zatrzymano "+targetLabel(mask));}
         });
-        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ DARK LAB • v1.25",
+        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ DARK LAB • v1.26",
             "Twoje studio światła • własne nastroje, rytm i sceny • wybierz cel u góry",
             new StudioPresetPanel.Entry("ROOM STUDIO","dwie barwy • własne zapisy",0xFFFFB46A,()->lab.room(selectedMask())),
             new StudioPresetPanel.Entry("FLASH STUDIO","BPM • 8 kroków • puls",0xFFFF73AC,()->lab.flash(selectedMask())),
             new StudioPresetPanel.Entry("DUO PRO","dwie lampy • przesunięcie",0xFF8989FF,pro::duo),
             new StudioPresetPanel.Entry("DJ PRO 3.0","5 różnych silników • LIVE",0xFFDC76ED,this::showDjPro),
+            new StudioPresetPanel.Entry("LIVE PERFORMANCE","kolorowe pady • dotknij / trzymaj",0xFFEE776A,this::showDjPro),
             new StudioPresetPanel.Entry("SHOW DIRECTOR","pokazy • sekcje • LIVE",0xFFFFB46A,()->director.open(selectedMask())),
             new StudioPresetPanel.Entry("SCENE CREATOR","własna oś czasu",0xFF70D6CF,pro::creator),
             new StudioPresetPanel.Entry("ADAPTIVE","doba i nastrój",0xFF8CA8FF,pro::adaptive),
@@ -1671,6 +1674,7 @@ public class MainActivity extends Activity {
                     status.setText("DJ PRO 3.0 • "+genres[position]+" • "+targetLabel(mask));
                 }
             }).setNegativeButton("Anuluj",null).show());
+        addLivePerformancePads(body,mask);
         Spinner pal=new Spinner(this);ArrayAdapter<String> colors=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,MusicReactiveController.PALETTE_NAMES);colors.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);pal.setAdapter(colors);pal.setSelection(lightingSession.music.getPalette());body.addView(pal);
         SeekBar sensitivity=djDeckSlider(body,"Czułość mikrofonu",0,100,micSensitivity.getProgress());
         SeekBar power=djDeckSlider(body,"Jasność (%)",8,100,Math.max(8,Math.round(brightness.getProgress()*100/255f)));
@@ -1697,7 +1701,53 @@ public class MainActivity extends Activity {
             for(int i=0;i<2;i++)if((mask&(1<<i))!=0)state+="\nL"+(i+1)+" • "+lightingSession.music.profileLabel(lightingSession.music.getMode(i));
             if(active!=0&&lightingSession.music.hasProMode())state+="\n"+lightingSession.music.getAnalysisStatus();
             live.setText(state);handler.postDelayed(this,300);}};
-        d.setOnDismissListener(x->handler.removeCallbacks(poll));handler.post(poll);
+        d.setOnDismissListener(x->{handler.removeCallbacks(poll);lightingSession.music.clearLivePads(mask);});handler.post(poll);
+    }
+    private void addLivePerformancePads(LinearLayout body,int mask){
+        TextView heading=new TextView(this);heading.setText("LIVE PERFORMANCE • uruchom DJ PRO, potem dotykaj lub trzymaj pady");body.addView(heading);
+        Button[] pads=new Button[LivePadEngine.NAMES.length];
+        int dp=(int)(getResources().getDisplayMetrics().density*68);
+        for(int row=0;row<3;row++){
+            LinearLayout strip=new LinearLayout(this);strip.setOrientation(LinearLayout.HORIZONTAL);body.addView(strip);
+            for(int j=0;j<3;j++){
+                final int pad=row*3+j;Button b=new Button(this);pads[pad]=b;b.setAllCaps(false);b.setTextSize(12);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(0,0,0,0);
+                b.setText(LivePadEngine.NAMES[pad]);styleLivePad(b,pad);
+                strip.addView(b,new LinearLayout.LayoutParams(0,dp,1));
+                b.setOnTouchListener((v,event)->{
+                    int action=event.getActionMasked();
+                    if(action==android.view.MotionEvent.ACTION_DOWN){
+                        boolean ok=lightingSession.music.pressLivePad(pad,mask);
+                        if(!ok){Toast.makeText(this,"Najpierw START DJ PRO dla wybranych lamp",Toast.LENGTH_SHORT).show();return true;}
+                        v.getParent().requestDisallowInterceptTouchEvent(true);v.setPressed(true);v.setAlpha(.65f);return true;
+                    }
+                    if(action==android.view.MotionEvent.ACTION_UP||action==android.view.MotionEvent.ACTION_CANCEL){
+                        lightingSession.music.releaseLivePad(pad);v.setPressed(false);v.setAlpha(1f);return true;
+                    }
+                    return true;
+                });
+                b.setOnClickListener(v->{if(lightingSession.music.pressLivePad(pad,mask))lightingSession.music.releaseLivePad(pad);});
+            }
+        }
+        Button edit=new Button(this);edit.setAllCaps(false);edit.setText("Kolory padów");body.addView(edit);
+        edit.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Kolor pada")
+            .setItems(java.util.Arrays.copyOf(LivePadEngine.NAMES,8),(dlg,pad)->{
+                EditText hex=new EditText(this);hex.setSingleLine(true);hex.setText(String.format(java.util.Locale.US,"#%06X",lightingSession.music.getLivePadColor(pad)));
+                new AlertDialog.Builder(this).setTitle(LivePadEngine.NAMES[pad]+" • HEX RGB").setView(hex)
+                    .setPositiveButton("Zapisz",(dd,w)->{
+                        String input=hex.getText().toString().trim().replace("#","");
+                        if(!input.matches("[0-9a-fA-F]{6}")){Toast.makeText(this,"Wpisz 6 znaków HEX, np. FF3030",Toast.LENGTH_SHORT).show();return;}
+                        int color=Integer.parseInt(input,16);lightingSession.music.setLivePadColor(pad,color);prefs.edit().putInt("live_pad_color_"+pad,color).apply();styleLivePad(pads[pad],pad);
+                    }).setNeutralButton("Domyślny",(dd,w)->{int color=LivePadEngine.DEFAULTS[pad];lightingSession.music.setLivePadColor(pad,color);prefs.edit().remove("live_pad_color_"+pad).apply();styleLivePad(pads[pad],pad);})
+                    .setNegativeButton("Anuluj",null).show();
+            }).setNegativeButton("Zamknij",null).show());
+        TextView tip=new TextView(this);tip.setText("KICK → L1, HI-HAT → L2 gdy wybrane OBIE; pozostałe pady działają na wybrany cel. Najnowszy pad wygrywa na danej lampie, BLACKOUT ma priorytet. Puść: płynny powrót do muzyki. Kolory zapisują się lokalnie.");body.addView(tip);
+    }
+    private void styleLivePad(Button b,int pad){
+        int color=lightingSession.music.getLivePadColor(pad);
+        int bg=pad==LivePadEngine.BLACKOUT?0xff303039:0xff000000|color;
+        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(bg));
+        int l=((bg>>16)&255)*299+((bg>>8)&255)*587+(bg&255)*114;
+        b.setTextColor(l>145000?0xff15151b:0xffffffff);
     }
     private SeekBar djDeckSlider(LinearLayout body,String title,int min,int max,int value){
         return djDeckSlider(body,title,min,max,value,null);

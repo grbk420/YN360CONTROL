@@ -160,6 +160,18 @@ public class StudioEngineTest {
     dj.update(new AudioAnalyzer.Result(0,0,0,0,false,false,0,0,AudioAnalyzer.Phase.QUIET),9000);
     for(int m=0;m<5;m++)check(dj.render(m,0,false,100,null,9000).value<.16,"quiet dim profile");
     dj.reset();check(dj.render(0,0,true,100,null,0).value<.04,"no startup false kick");
+    LivePadEngine pads=new LivePadEngine();
+    check(LivePadEngine.route(0,3)==1&&LivePadEngine.route(1,3)==2&&LivePadEngine.route(0,2)==2,"pad routing");
+    pads.press(0,3,1000);pads.press(1,3,1000);pads.audio(kick,1000);
+    int left=pads.render(0,0,255,1000),right=pads.render(1,0,255,1000);
+    check((left>>16)>0&&(left&255)<((left>>16)&255),"red kick");
+    check(((right>>8)&255)>0&&(right&255)<((right>>8)&255),"yellow hat");
+    pads.release(0,1001);pads.render(0,0,255,1300);
+    check(pads.render(0,0,255,1500)!=0,"release fade");
+    pads.render(0,0,255,1750);check(pads.render(0,0x123456,255,2000)==0x123456,"automatic return");
+    pads.press(8,3,2100);pads.render(1,0xffffff,255,2100);check(pads.render(1,0xffffff,255,2300)==0,"blackout wins");
+    pads.clear(3);check(pads.render(1,0x123456,255,2400)==0x123456,"clear cancels pads");
+    pads.setColor(0,0x00ff00);check(pads.color(0)==0x00ff00,"custom pad colour");
     System.out.println("Studio Engine tests passed");
   }
 }
