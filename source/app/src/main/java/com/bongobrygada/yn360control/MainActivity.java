@@ -1608,7 +1608,7 @@ public class MainActivity extends Activity {
             public String action(int mask,ShowEngine.Action command){return lampEffects.controlShow(mask,command);}
             public void stop(int mask){stopDarkLabTarget(mask);status.setText("SHOW • zatrzymano "+targetLabel(mask));}
         });
-        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ DARK LAB • v1.28",
+        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ DARK LAB • v1.29",
             "Twoje studio światła • własne nastroje, rytm i sceny • wybierz cel u góry",
             new StudioPresetPanel.Entry("ROOM STUDIO","dwie barwy • własne zapisy",0xFFFFB46A,()->lab.room(selectedMask())),
             new StudioPresetPanel.Entry("FLASH STUDIO","BPM • 8 kroków • puls",0xFFFF73AC,()->lab.flash(selectedMask())),
@@ -1668,13 +1668,20 @@ public class MainActivity extends Activity {
         status.setText("▶ SHOW DIRECTOR • "+show.name+" • "+targetLabel(active));return true;
     }
     private void showManualPerformance(){
-        int mask=enabledMask(3);
-        if(mask==0||!darkLabReady(mask))return;
         if(manualPerformance!=null)manualPerformance.close();
+        int mask=readyMask(3);
+        if(mask==0){
+            status.setText("LIVE PERFORMANCE • brak połączonych lamp");
+            new AlertDialog.Builder(this).setTitle("LIVE PERFORMANCE")
+                .setMessage("Połącz przynajmniej jedną lampę przez Bluetooth. Nie musisz naciskać Włącz — panel przygotuje lampę w ciemności.")
+                .setPositiveButton("Połącz L1",(d,w)->chooseVerifiedLamp(1))
+                .setNeutralButton("Połącz L2",(d,w)->chooseVerifiedLamp(2))
+                .setNegativeButton("Zamknij",null).show();
+            return;
+        }
         stopDarkLabTarget(mask);
         manualPerformance=new ManualPerformancePanel(this,light1,light2,mask,prefs,lightingSession.music,brightness.getProgress());
-        manualPerformance.open();
-        status.setText("LIVE PERFORMANCE • MANUAL • "+targetLabel(mask));
+        if(manualPerformance.open())status.setText("LIVE PERFORMANCE • MANUAL • "+targetLabel(mask));
     }
     private void showDjPro(){
         final int mask=selectedMask();
