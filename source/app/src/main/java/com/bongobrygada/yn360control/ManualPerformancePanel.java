@@ -123,7 +123,7 @@ final class ManualPerformancePanel {
         if(available==0){close();Toast.makeText(activity,"Utracono połączenie • MANUAL zatrzymany",Toast.LENGTH_SHORT).show();return;}
         if(available!=availableMask){
             // Require a new gesture after a disconnect rather than unexpectedly moving a held light to another fixture.
-            engine.clear();availableMask=available;routing=0;
+            engine.clear();availableMask=available;
             for(Button b:buttons)if(b!=null){b.setPressed(false);b.setAlpha(1f);}
             Toast.makeText(activity,"Zmiana połączenia • puść pady i zagraj ponownie",Toast.LENGTH_SHORT).show();
         }
