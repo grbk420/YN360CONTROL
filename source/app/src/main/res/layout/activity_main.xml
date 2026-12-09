@@ -27,6 +27,7 @@
    <Button android:id="@+id/connect2" android:layout_width="70dp" android:layout_height="42dp" android:minHeight="42dp" android:layout_marginStart="5dp" android:text="Połącz" android:textSize="11sp" android:textAllCaps="false" android:backgroundTint="#45356F" android:textColor="#FFFFFF"/>
    <Button android:id="@+id/identify2" android:layout_width="54dp" android:layout_height="42dp" android:minHeight="42dp" android:layout_marginStart="4dp" android:text="Test" android:textSize="11sp" android:textAllCaps="false" android:backgroundTint="#283950" android:textColor="#D7EAFF"/>
   </LinearLayout>
+  <Button android:id="@+id/lampPairBtn" android:layout_width="match_parent" android:layout_height="40dp" android:text="LAMPY / RESET / TEST L1-L2" android:textSize="11sp" android:textAllCaps="false" android:backgroundTint="#283950" android:textColor="#D7EAFF"/>
   <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="end" android:text="Łączenie z lampami…" android:layout_marginTop="7dp" android:textSize="11sp" android:textColor="#99A9C8"/>
 </LinearLayout>
 <TextView android:id="@+id/selectedTarget" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="LAMPA 1 • NACIŚNIJ WŁĄCZ" android:layout_marginTop="12dp" android:layout_marginBottom="4dp" android:textSize="11sp" android:letterSpacing="0.1" android:textColor="#A9DFC9" android:textStyle="bold"/>
