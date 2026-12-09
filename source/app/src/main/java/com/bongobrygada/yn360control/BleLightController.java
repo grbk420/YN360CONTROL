@@ -102,7 +102,7 @@ public class BleLightController {
         for(int i=0;i<Math.min(3,old.length);i++)if(!old[i].equals("Brak powiadomień"))notificationLog+="\n"+old[i];
     }
 
-    private BluetoothGatt gatt;
+    private volatile BluetoothGatt gatt;
     private BluetoothGattCharacteristic send;
     private volatile boolean ready = false;
     // App-session safety gate: only explicit power ON enables colour/mode commands.
@@ -133,7 +133,8 @@ public class BleLightController {
     private int retryFailures = 0;
     private final ArrayDeque<byte[]> priorityQueue = new ArrayDeque<>();
     private long generation = 0;
-    private String deviceAddress;
+    private volatile String deviceAddress;
+    public synchronized String connectionAddress(){return gatt==null?null:deviceAddress;}
     private byte[] lastLitPacket = new byte[]{(byte)0xAE,(byte)0xAA,0x01,50,45,0x56};
 
     public interface Listener { void onState(String state); }
@@ -205,9 +206,10 @@ public class BleLightController {
     }
 
     @SuppressWarnings("MissingPermission")
-    public void connect(BluetoothDevice device) {
+    public synchronized void connect(BluetoothDevice device) {
         disconnect();
         deviceAddress=device.getAddress();
+        lastLitPacket=new byte[]{(byte)0xAE,(byte)0xAA,0x01,50,45,0x56};
         String stored=context.getSharedPreferences("yn360",Context.MODE_PRIVATE)
             .getString("last_lit_"+deviceAddress,null);
         if(stored!=null && stored.length()==12){
@@ -227,6 +229,7 @@ public class BleLightController {
     public synchronized void disconnect(){
         generation++;
         adaptivePacing=false;notificationReady=false;lastSceneFrame=null;observedStatus=null;querySent=false;clearRgbObservation();
+        deviceAddress=null;
         ready = false;userEnabled=false;turboStrobe=false; send = null; characteristicProps=0; queue.clear(); priorityQueue.clear(); writing=false; inFlightId++;
         lastConnection="Rozłączona";
         if(gatt != null){ try{gatt.disconnect();}catch(Exception ignored){} try{gatt.close();}catch(Exception ignored){} gatt = null; }
@@ -257,6 +260,7 @@ public class BleLightController {
                     notificationReady=false;adaptivePacing=false;lastSceneFrame=null;observedStatus=null;querySent=false;clearRgbObservation();
                     ready=false;userEnabled=false;turboStrobe=false;send=null;characteristicProps=0;queue.clear();priorityQueue.clear();writing=false;inFlightId++;generation++;
                 }
+                synchronized(BleLightController.this){if(g==gatt){gatt=null;deviceAddress=null;try{g.close();}catch(Exception ignored){}}}
                 lastConnection="Rozłączona (GATT "+status+")";
                 listener.onState(lastConnection);
             }
@@ -264,9 +268,9 @@ public class BleLightController {
         @Override public void onServicesDiscovered(BluetoothGatt g, int status){
             if(g!=gatt || status!=BluetoothGatt.GATT_SUCCESS){listener.onState("Błąd wykrywania usług");return;}
             BluetoothGattService s=g.getService(SERVICE_UUID);
-            if(s==null){ listener.onState("Nie znaleziono usługi YN360"); return; }
+            if(s==null){ disconnect();listener.onState("To nie jest kompatybilna lampa YN360"); return; }
             send=s.getCharacteristic(SEND_UUID);
-            if(send==null){ listener.onState("Nie znaleziono kanału sterowania"); return; }
+            if(send==null){ disconnect();listener.onState("Brak kanału sterowania YN360"); return; }
             characteristicProps=send.getProperties();
             // Standard GATT notification subscription only. No undocumented lamp opcodes.
             synchronized(BleLightController.this){

@@ -25,6 +25,9 @@ public class MainActivity extends Activity {
     private int paletteR=255, paletteG=0, paletteB=0;
     private LampEffects lampEffects;
     private ManualPerformancePanel manualPerformance;
+    private AlertDialog lampPicker;
+    private Runnable stopLampScan;
+    private final int[] pairingEpoch={0,0};
     private SeekBar micSensitivity;
     private SeekBar bpmSlider;
     private EditText bpmInput;
@@ -162,6 +165,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.updatesBtn).setOnClickListener(v->openUpdates());
         findViewById(R.id.connect1).setOnClickListener(v->chooseVerifiedLamp(1));
         findViewById(R.id.connect2).setOnClickListener(v->chooseVerifiedLamp(2));
+        findViewById(R.id.lampPairBtn).setOnClickListener(v->showPairTools());
         findViewById(R.id.identify1).setOnClickListener(v->identify(light1, "Lampa 1"));
         findViewById(R.id.identify2).setOnClickListener(v->identify(light2, "Lampa 2"));
         findViewById(R.id.onBtn).setOnClickListener(v->{
@@ -491,6 +495,7 @@ public class MainActivity extends Activity {
         djUi.post(djTick);
     }
     @Override protected void onStop(){
+        closeLampPicker();
         if(manualPerformance!=null)manualPerformance.close();
         if(lightingSession!=null)lightingSession.music.clearLivePads(3);
         timerUi.removeCallbacks(timerTick);
@@ -509,8 +514,8 @@ public class MainActivity extends Activity {
         String n1=prefs.getString(PREF_L1_NAME,"YN360"), n2=prefs.getString(PREF_L2_NAME,"YN360");
         ((Button)findViewById(R.id.connect1)).setText(m1==null?"Połącz":"Zmień");
         ((Button)findViewById(R.id.connect2)).setText(m2==null?"Połącz":"Zmień");
-        lamp1State.setText(light1.isReady()?"● Połączona • "+n1:(m1!=null?"◌ Zapamiętana":"○ Rozłączona"));
-        lamp2State.setText(light2.isReady()?"● Połączona • "+n2:(m2!=null?"◌ Zapamiętana":"○ Rozłączona"));
+        lamp1State.setText(light1.isReady()?"● "+n1+" • "+shortMac(light1.connectionAddress()):(m1!=null?"◌ Zapamiętana • "+shortMac(m1):"○ Rozłączona"));
+        lamp2State.setText(light2.isReady()?"● "+n2+" • "+shortMac(light2.connectionAddress()):(m2!=null?"◌ Zapamiętana • "+shortMac(m2):"○ Rozłączona"));
         lamp1State.setTextColor(android.graphics.Color.parseColor(light1.isReady()?"#41E7A8":"#9CA9C4"));
         lamp2State.setTextColor(android.graphics.Color.parseColor(light2.isReady()?"#41E7A8":"#9CA9C4"));
         refreshTargetLabel();
@@ -544,144 +549,147 @@ public class MainActivity extends Activity {
 
     @SuppressWarnings("MissingPermission")
     private void autoReconnectSaved(){
-        if(!hasBtPermissions() || adapter==null || !adapter.isEnabled()) return;
-        String m1=prefs.getString(PREF_L1,null), m2=prefs.getString(PREF_L2,null);
-        try { if(m1!=null && !light1.isReady()) light1.connect(adapter.getRemoteDevice(m1)); } catch(Exception ignored){}
-        try { if(m2!=null && !m2.equals(m1) && !light2.isReady()) light2.connect(adapter.getRemoteDevice(m2));
-            else if(m2!=null) status.setText("Te same adresy BLE dla obu lamp. Wybierz osobne urządzenia.");
-        } catch(Exception ignored){}
+        if(!hasBtPermissions()||adapter==null||!adapter.isEnabled()||lampPicker!=null||isFinishing())return;
+        String m1=prefs.getString(PREF_L1,null),m2=prefs.getString(PREF_L2,null);
+        if(LampPairing.same(m1,m2)){status.setText("Powielony adres BLE • użyj LAMPY / RESET");return;}
+        try{
+            if(m1!=null&&light1.connectionAddress()==null&&!LampPairing.conflicts(m1,m2,light2.connectionAddress()))light1.connect(adapter.getRemoteDevice(m1));
+            if(m2!=null&&light2.connectionAddress()==null&&!LampPairing.conflicts(m2,m1,light1.connectionAddress()))light2.connect(adapter.getRemoteDevice(m2));
+        }catch(Exception e){status.setText("Nie udało się połączyć zapamiętanej lampy");}
     }
-
+    private void closeLampPicker(){
+        Runnable stop=stopLampScan;stopLampScan=null;if(stop!=null)stop.run();
+        AlertDialog d=lampPicker;lampPicker=null;if(d!=null&&d.isShowing())d.dismiss();
+    }
+    private void stopPairTarget(int mask){
+        if(manualPerformance!=null)manualPerformance.close();
+        stopDarkLabTarget(mask);cancelTimer(mask);cancelForMask(mask);
+    }
+    private void forgetPairTarget(int mask){
+        for(int i=0;i<2;i++)if((mask&(1<<i))!=0)pairingEpoch[i]++;stopPairTarget(mask);
+        SharedPreferences.Editor ed=prefs.edit();
+        if((mask&1)!=0){light1.disconnect();ed.remove(PREF_L1).remove(PREF_L1_NAME);}
+        if((mask&2)!=0){light2.disconnect();ed.remove(PREF_L2).remove(PREF_L2_NAME);}
+        ed.apply();updateButtons();
+        status.setText("Wyczyszczono przypisania • "+targetLabel(mask));
+    }
+    private void showPairTools(){
+        String a=light1.connectionAddress(),b=light2.connectionAddress();
+        String summary="L1: "+(a==null?"brak":a)+"\nL2: "+(b==null?"brak":b)+"\nJeśli obie lampy reagują razem, sprawdź ich fizyczne kanały: L1 = H1, L2 = H2. Test używa stałych kolorów, bez migania.";
+        new AlertDialog.Builder(this).setTitle("Lampy • przypisania").setMessage(summary)
+            .setPositiveButton("Test L1 / L2",(d,w)->showIsolationTest())
+            .setNeutralButton("Reset obu",(d,w)->new AlertDialog.Builder(this).setTitle("Zresetować przypisania L1 i L2?")
+                .setMessage("Zatrzyma efekty, anuluje timery i rozłączy obie lampy. Presety i kolory zostają.")
+                .setPositiveButton("Reset",(dd,ww)->forgetPairTarget(3)).setNegativeButton("Anuluj",null).show())
+            .setNegativeButton("Zamknij",null).show();
+    }
+    private void showIsolationTest(){
+        if(!darkLabReady(3))return;
+        if(LampPairing.same(light1.connectionAddress(),light2.connectionAddress())){
+            Toast.makeText(this,"Ten sam adres BLE • najpierw reset",Toast.LENGTH_LONG).show();return;
+        }
+        stopDarkLabTarget(3);
+        light1.setModeRgb(0,0,0);light2.setModeRgb(0,0,0);
+        String[] steps={"Tylko L1 • czerwony","Tylko L2 • niebieski","L1 czerwony + L2 niebieski","Zamień kolory","Ciemno"};
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Test fizycznego rozdzielenia")
+            .setItems(steps,null).setNegativeButton("Zakończ",null).create();
+        d.setOnDismissListener(x->{if(light1.isUserEnabled())light1.setModeRgb(0,0,0);if(light2.isUserEnabled())light2.setModeRgb(0,0,0);});
+        d.show();d.getListView().setOnItemClickListener((parent,v,position,id)->{
+            if(!darkLabReady(3))return;
+            int[][] colors={{0x600000,0},{0,0x000060},{0x600000,0x000060},{0x000060,0x600000},{0,0}};
+            int c1=colors[position][0],c2=colors[position][1];
+            light1.setModeRgb(c1>>16&255,c1>>8&255,c1&255);light2.setModeRgb(c2>>16&255,c2>>8&255,c2&255);
+            status.setText("TEST • "+steps[position]);
+        });
+    }
     @SuppressWarnings("MissingPermission")
     private void chooseVerifiedLamp(int slot){
         requestBtPermissions();
-        if(!hasBtPermissions()) return;
-        if(adapter==null || !adapter.isEnabled()){ Toast.makeText(this,"Włącz Bluetooth",Toast.LENGTH_SHORT).show(); return; }
-
+        if(!hasBtPermissions())return;
+        if(adapter==null||!adapter.isEnabled()){Toast.makeText(this,"Włącz Bluetooth",Toast.LENGTH_SHORT).show();return;}
+        closeLampPicker();
         BluetoothLeScanner scanner=adapter.getBluetoothLeScanner();
-        LinkedHashMap<String,Candidate> found=new LinkedHashMap<>();
-        status.setText("Szukam lamp YN360…");
-
+        if(scanner==null)return;
+        final LinkedHashMap<String,Candidate> found=new LinkedHashMap<>();
+        final ArrayList<Candidate> rows=new ArrayList<>();
+        final ArrayList<String> labels=new ArrayList<>();
+        final ArrayAdapter<String> listAdapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,labels);
+        LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
+        TextView info=new TextView(this);info.setPadding(16,12,16,12);info.setText("Skanuję… wybierz lampę od razu po pojawieniu się. GATT sprawdzę tylko dla wybranej.");body.addView(info);
+        CheckBox otherDevices=new CheckBox(this);otherDevices.setText("Pokaż też nierozpoznane BLE");body.addView(otherDevices);
+        ListView list=new ListView(this);list.setAdapter(listAdapter);body.addView(list,new LinearLayout.LayoutParams(-1,(int)(280*getResources().getDisplayMetrics().density)));
+        final boolean[] active={true};
+        final String otherSaved=prefs.getString(slot==1?PREF_L2:PREF_L1,null);
+        final BleLightController otherLamp=slot==1?light2:light1;
+        Runnable refresh=()->{
+            rows.clear();labels.clear();
+            for(Candidate c:found.values()){
+                if(LampPairing.conflicts(c.device.getAddress(),otherSaved,otherLamp.connectionAddress()))continue;
+                if(LampPairing.likely(c.name,c.advertisesYnService)||otherDevices.isChecked())rows.add(c);
+            }
+            for(Candidate c:rows)labels.add((c.name==null||c.name.trim().isEmpty()?"BLE bez nazwy":c.name)+" • "+c.rssi+" dBm\n"+c.device.getAddress()+" • "+(c.advertisesYnService?"usługa YN360":LampPairing.likely(c.name,false)?"prawdopodobna lampa":"niezweryfikowane"));
+            listAdapter.notifyDataSetChanged();
+        };
         ScanCallback cb=new ScanCallback(){
-            @Override public void onScanResult(int type, ScanResult r){
-                BluetoothDevice d=r.getDevice();
-                ScanRecord sr=r.getScanRecord();
-                String name=null;
-                try { if(sr!=null) name=sr.getDeviceName(); } catch(Exception ignored){}
-                if(name==null || name.trim().isEmpty()) { try { name=d.getName(); } catch(Exception ignored){} }
-                boolean adv=false;
-                try {
-                    if(sr!=null && sr.getServiceUuids()!=null){
-                        for(android.os.ParcelUuid u: sr.getServiceUuids()) if(BleLightController.SERVICE_UUID.equals(u.getUuid())) { adv=true; break; }
+            @Override public void onScanResult(int type,ScanResult result){
+                runOnUiThread(()->{
+                    if(!active[0])return;
+                    BluetoothDevice d=result.getDevice();ScanRecord sr=result.getScanRecord();
+                    String name=sr==null?null:sr.getDeviceName();
+                    if(name==null)try{name=d.getName();}catch(Exception ignored){}
+                    boolean adv=false;
+                    if(sr!=null&&sr.getServiceUuids()!=null)for(android.os.ParcelUuid u:sr.getServiceUuids())if(BleLightController.SERVICE_UUID.equals(u.getUuid()))adv=true;
+                    Candidate old=found.get(d.getAddress());
+                    // Preserve row ordering during the scan to avoid a device changing under a tap.
+                    if(old==null){found.put(d.getAddress(),new Candidate(d,result.getRssi(),name,adv));refresh.run();}
+                    else if((old.name==null&&name!=null)||(!old.advertisesYnService&&adv)){
+                        if(name!=null)old.name=name;old.advertisesYnService|=adv;refresh.run();
                     }
-                } catch(Exception ignored){}
-                Candidate old=found.get(d.getAddress());
-                if(old==null || r.getRssi()>old.rssi){
-                    found.put(d.getAddress(), new Candidate(d,r.getRssi(),name,adv));
-                } else if(old.name==null && name!=null){ old.name=name; }
+                });
             }
+            @Override public void onScanFailed(int code){runOnUiThread(()->{if(active[0])info.setText("Błąd skanowania BLE "+code+" • otwórz ponownie.");});}
         };
-        scanner.startScan(cb);
-        new Handler(Looper.getMainLooper()).postDelayed(()->{
-            try{scanner.stopScan(cb);}catch(Exception ignored){}
-            if(found.isEmpty()){ status.setText("Nie wykryto BLE. Zbliż telefon do lamp i spróbuj ponownie."); return; }
-            ArrayList<Candidate> list=new ArrayList<>(found.values());
-            list.sort((a,b)->{ if(a.advertisesYnService!=b.advertisesYnService) return a.advertisesYnService?-1:1; return Integer.compare(b.rssi,a.rssi); });
-            // Najpierw sprawdzamy najmocniejsze sygnały. Zatrzymujemy się, gdy znajdziemy obie lampy.
-            int limit=Math.min(30,list.size());
-            probeSequential(slot, list.subList(0,limit), 0, new ArrayList<>());
-        },6000);
-    }
-
-    @SuppressWarnings("MissingPermission")
-    private void probeSequential(int slot, List<Candidate> list, int index, ArrayList<Candidate> verified){
-        if(verified.size()>=2 || index>=list.size()){
-            showVerifiedDialog(slot, verified);
-            return;
-        }
-        Candidate c=list.get(index);
-        status.setText("Sprawdzam urządzenia… "+(index+1)+"/"+list.size()+"   znaleziono: "+verified.size());
-
-        final BluetoothGatt[] holder={null};
-        final boolean[] finished={false};
-        Runnable timeout=()->{
-            if(finished[0]) return; finished[0]=true;
-            try{ if(holder[0]!=null){ holder[0].disconnect(); holder[0].close(); } }catch(Exception ignored){}
-            probeSequential(slot,list,index+1,verified);
-        };
-
-        BluetoothGattCallback gcb=new BluetoothGattCallback(){
-            @Override public void onConnectionStateChange(BluetoothGatt g,int statusCode,int newState){
-                if(finished[0]) return;
-                if(statusCode==BluetoothGatt.GATT_SUCCESS && newState==BluetoothProfile.STATE_CONNECTED){
-                    g.discoverServices();
-                } else if(newState==BluetoothProfile.STATE_DISCONNECTED){
-                    runOnUiThread(timeout);
+        Runnable stop=()->{if(!active[0])return;active[0]=false;try{scanner.stopScan(cb);}catch(Exception ignored){}};
+        stopLampScan=stop;
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Wybierz lampę "+slot).setView(body)
+            .setNeutralButton("Wyczyść L"+slot,(dd,w)->forgetPairTarget(slot==1?1:2))
+            .setNegativeButton("Zamknij",null).create();
+        lampPicker=d;d.setOnDismissListener(dd->{stop.run();if(lampPicker==d){lampPicker=null;stopLampScan=null;}});
+        otherDevices.setOnCheckedChangeListener((b,checked)->refresh.run());
+        list.setOnItemClickListener((parent,v,position,id)->{
+            if(position<0||position>=rows.size())return;
+            Candidate c=rows.get(position);d.dismiss();
+            if(LampPairing.conflicts(c.device.getAddress(),prefs.getString(slot==1?PREF_L2:PREF_L1,null),otherLamp.connectionAddress())){
+                Toast.makeText(this,"Ta lampa jest już przypisana do drugiej pozycji",Toast.LENGTH_LONG).show();return;
+            }
+            int bit=slot==1?1:2;stopPairTarget(bit);
+            BleLightController lamp=slot==1?light1:light2;
+            final int epoch=++pairingEpoch[slot-1];lamp.connect(c.device);
+            String address=c.device.getAddress();String name=c.name==null?"YN360":c.name;
+            status.setText("Sprawdzam tylko wybraną lampę • "+shortMac(address));
+            long deadline=SystemClock.uptimeMillis()+12000;
+            Runnable verify=new Runnable(){public void run(){
+                if(epoch!=pairingEpoch[slot-1]||isFinishing())return;
+                if(lamp.isReady()&&LampPairing.same(address,lamp.connectionAddress())){
+                    if(LampPairing.conflicts(address,prefs.getString(slot==1?PREF_L2:PREF_L1,null),otherLamp.connectionAddress())){lamp.disconnect();status.setText("Konflikt adresów • użyj resetu");return;}
+                    prefs.edit().putString(slot==1?PREF_L1:PREF_L2,address).putString(slot==1?PREF_L1_NAME:PREF_L2_NAME,name).apply();
+                    updateButtons();status.setText("L"+slot+" gotowa • "+shortMac(address));return;
                 }
-            }
-            @Override public void onServicesDiscovered(BluetoothGatt g,int statusCode){
-                if(finished[0]) return;
-                boolean ok=false;
-                if(statusCode==BluetoothGatt.GATT_SUCCESS){
-                    BluetoothGattService s=g.getService(BleLightController.SERVICE_UUID);
-                    ok=s!=null && s.getCharacteristic(BleLightController.SEND_UUID)!=null;
+                if(SystemClock.uptimeMillis()>=deadline||!LampPairing.same(address,lamp.connectionAddress())){
+                    lamp.disconnect();updateButtons();status.setText("Nie potwierdzono usługi YN360 • wybierz ponownie");return;
                 }
-                finished[0]=true;
-                try{g.disconnect();g.close();}catch(Exception ignored){}
-                if(ok) verified.add(c);
-                final int next=index+1;
-                runOnUiThread(()->probeSequential(slot,list,next,verified));
-            }
-        };
-        try{
-            holder[0]=c.device.connectGatt(this,false,gcb,BluetoothDevice.TRANSPORT_LE);
-            new Handler(Looper.getMainLooper()).postDelayed(timeout,2400);
-        }catch(Exception e){
-            probeSequential(slot,list,index+1,verified);
-        }
+                ui.postDelayed(this,250);
+            }};ui.postDelayed(verify,250);
+        });
+        d.show();status.setText("Skanowanie BLE • wyniki na żywo");
+        try{scanner.startScan(cb);}catch(Exception e){info.setText("Nie można rozpocząć skanu");stop.run();}
+        ui.postDelayed(()->{if(active[0]){stop.run();info.setText("Skan zakończony. Możesz wybrać urządzenie lub pokazać nierozpoznane BLE.");}},12000);
     }
-
-    @SuppressWarnings("MissingPermission")
-    private void showVerifiedDialog(int slot, ArrayList<Candidate> verified){
-        if(verified.isEmpty()){
-            status.setText("Nie znalazłem YN360. Włącz lampy i trzymaj telefon blisko nich.");
-            new AlertDialog.Builder(this)
-                    .setTitle("Nie znaleziono YN360")
-                    .setMessage("Aplikacja sprawdziła urządzenia BLE, ale żadne nie udostępniło usługi sterowania YN360. Spróbuj ponownie z włączoną tylko jedną lampą i telefonem obok niej.")
-                    .setPositiveButton("OK",null).show();
-            return;
-        }
-        String[] names=new String[verified.size()];
-        for(int i=0;i<verified.size();i++){
-            Candidate c=verified.get(i);
-            int bars=c.rssi>-55?3:(c.rssi>-70?2:1);
-            String strength=bars==3?"bardzo blisko":(bars==2?"blisko":"słabszy sygnał");
-            String shown=(c.name!=null && !c.name.trim().isEmpty())?c.name.trim():"YN360";
-            names[i]=shown+"  •  "+strength+"  ("+c.rssi+" dBm)\n"+c.device.getAddress();
-        }
-        status.setText("Znaleziono "+verified.size()+" lampę/lampy YN360 ✓");
-        new AlertDialog.Builder(this).setTitle("Wybierz lampę "+slot).setItems(names,(dlg,which)->{
-            Candidate c=verified.get(which);
-            String other=slot==1?prefs.getString(PREF_L2,null):prefs.getString(PREF_L1,null);
-            if(other!=null && other.equals(c.device.getAddress())){
-                Toast.makeText(this,"Ta lampa jest już przypisana do drugiego przycisku",Toast.LENGTH_LONG).show(); return;
-            }
-            String shown=(c.name!=null && !c.name.trim().isEmpty())?c.name.trim():"YN360";
-            SharedPreferences.Editor ed=prefs.edit().putString(slot==1?PREF_L1:PREF_L2,c.device.getAddress());
-            ed.putString(slot==1?PREF_L1_NAME:PREF_L2_NAME,shown).apply();
-            if(slot==1) light1.connect(c.device); else light2.connect(c.device);
-            updateButtons();
-        }).setNeutralButton("Wyczyść zapisaną lampę",(d,w)->{
-            prefs.edit().remove(slot==1?PREF_L1:PREF_L2).remove(slot==1?PREF_L1_NAME:PREF_L2_NAME).apply();
-            if(slot==1) light1.disconnect(); else light2.disconnect();
-            updateButtons();
-        }).show();
-    }
-
 
     private void identify(BleLightController light, String label){
         if(!light.isReady()){Toast.makeText(this,label+" nie jest połączona",Toast.LENGTH_SHORT).show();return;}
         if(!light.isUserEnabled()){status.setText("Najpierw naciśnij Włącz, aby wykonać test");return;}
+        stopDarkLabTarget(light==light1?1:2);
         lampEffects.start(LampEffects.Kind.IDENTIFY,light==light1?1:2,220,45,255,255,255);
         status.setText(label+" miga 3×");
     }
@@ -1600,13 +1608,13 @@ public class MainActivity extends Activity {
             public String action(int mask,ShowEngine.Action command){return lampEffects.controlShow(mask,command);}
             public void stop(int mask){stopDarkLabTarget(mask);status.setText("SHOW • zatrzymano "+targetLabel(mask));}
         });
-        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ DARK LAB • v1.27",
+        StudioPresetPanel.insert(this,R.id.quickPresetHost,"✦ DARK LAB • v1.28",
             "Twoje studio światła • własne nastroje, rytm i sceny • wybierz cel u góry",
             new StudioPresetPanel.Entry("ROOM STUDIO","dwie barwy • własne zapisy",0xFFFFB46A,()->lab.room(selectedMask())),
             new StudioPresetPanel.Entry("FLASH STUDIO","BPM • 8 kroków • puls",0xFFFF73AC,()->lab.flash(selectedMask())),
             new StudioPresetPanel.Entry("DUO PRO","dwie lampy • przesunięcie",0xFF8989FF,pro::duo),
             new StudioPresetPanel.Entry("DJ PRO 3.0","5 różnych silników • LIVE",0xFFDC76ED,this::showDjPro),
-            new StudioPresetPanel.Entry("LIVE PERFORMANCE","MANUAL • światło tylko pod palcem",0xFFEE776A,this::showManualPerformance),
+            new StudioPresetPanel.Entry("LIVE PERFORMANCE","MANUAL 2.0 • rytm i routing",0xFFEE776A,this::showManualPerformance),
             new StudioPresetPanel.Entry("SHOW DIRECTOR","pokazy • sekcje • LIVE",0xFFFFB46A,()->director.open(selectedMask())),
             new StudioPresetPanel.Entry("SCENE CREATOR","własna oś czasu",0xFF70D6CF,pro::creator),
             new StudioPresetPanel.Entry("ADAPTIVE","doba i nastrój",0xFF8CA8FF,pro::adaptive),
@@ -1660,8 +1668,8 @@ public class MainActivity extends Activity {
         status.setText("▶ SHOW DIRECTOR • "+show.name+" • "+targetLabel(active));return true;
     }
     private void showManualPerformance(){
-        int mask=selectedMask();
-        if(!darkLabReady(mask))return;
+        int mask=enabledMask(3);
+        if(mask==0||!darkLabReady(mask))return;
         if(manualPerformance!=null)manualPerformance.close();
         stopDarkLabTarget(mask);
         manualPerformance=new ManualPerformancePanel(this,light1,light2,mask,prefs,lightingSession.music,brightness.getProgress());

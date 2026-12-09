@@ -182,6 +182,15 @@ public class StudioEngineTest {
     manual.press(8,3,6100);check(manual.frame(0,166,manualColors,6100)==0,"manual blackout");manual.release(8);
     check(manual.frame(0,166,manualColors,6200)!=0,"other held pad resumes");
     manual.clear();check(manual.frame(0,166,manualColors,7000)==0&&manual.frame(1,166,manualColors,7000)==0,"cancel dark");
+    check(LampPairing.same("AA:BB","aa:bb")&&!LampPairing.same(null,null),"case insensitive address");
+    check(LampPairing.conflicts("AA","BB","aa")&&!LampPairing.conflicts("CC","AA","BB"),"actual and saved peer address conflict");
+    check(LampPairing.likely("YN-360",false)&&LampPairing.likely(null,true)&&!LampPairing.likely("Headphones",false),"scan candidate classification");
+    manual.setBpm(120);manual.pressRouted(0,2,10000);
+    check(manual.frame(0,166,manualColors,10000)==0&&manual.frame(1,166,manualColors,10000)>manual.frame(1,166,manualColors,10250),"kick held contrast and custom routing");
+    manual.release(0);manualColors[7]=0xffffff;manual.pressRouted(7,3,11000);
+    int white=manual.frame(0,166,manualColors,11000),dim=manual.frame(0,166,manualColors,11250);
+    check((white&255)==((white>>8)&255)&&(white&255)==(white>>16)&&white>dim*8,"white drop contrast");
+    manual.clear();check(manual.frame(0,166,manualColors,12000)==0,"manual black idle after pulses");
     System.out.println("Studio Engine tests passed");
   }
 }

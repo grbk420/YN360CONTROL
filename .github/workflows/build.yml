@@ -40,17 +40,17 @@ jobs:
       - name: Upload stable APK
         uses: actions/upload-artifact@v4
         with:
-          name: YN360-Control-v1.27-final
+          name: YN360-Control-v1.28-final
           path: source/app/build/outputs/apk/release/app-release.apk
-      - name: Publish FINAL v1.27 APK
+      - name: Publish FINAL v1.28 APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp source/app/build/outputs/apk/release/app-release.apk YN360-Control-v1.27.apk
-          if gh release view v1.27.0 >/dev/null 2>&1; then
-            gh release upload v1.27.0 YN360-Control-v1.27.apk --clobber
+          cp source/app/build/outputs/apk/release/app-release.apk YN360-Control-v1.28.apk
+          if gh release view v1.28.0 >/dev/null 2>&1; then
+            gh release upload v1.28.0 YN360-Control-v1.28.apk --clobber
           else
-            gh release create v1.27.0 YN360-Control-v1.27.apk \
-              --title "YN360 Control FINAL v1.27" \
-              --notes "Dark Lab 1.27: separate manual performance deck, black idle, finger-held coloured pads, instant release commands, no microphone or background animation. DJ Pro remains separate."
+            gh release create v1.28.0 YN360-Control-v1.28.apk \
+              --title "YN360 Control FINAL v1.28" \
+              --notes "Dark Lab 1.28: distinct manual held rhythms, white DROP, 60-120 BPM, selectable routing, live BLE scan, reset assignments and static L1/L2 isolation test."
           fi
