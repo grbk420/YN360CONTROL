@@ -172,6 +172,16 @@ public class StudioEngineTest {
     pads.press(8,3,2100);pads.render(1,0xffffff,255,2100);check(pads.render(1,0xffffff,255,2300)==0,"blackout wins");
     pads.clear(3);check(pads.render(1,0x123456,255,2400)==0x123456,"clear cancels pads");
     pads.setColor(0,0x00ff00);check(pads.color(0)==0x00ff00,"custom pad colour");
+    ManualPadEngine manual=new ManualPadEngine();int[] manualColors=LivePadEngine.DEFAULTS.clone();
+    check(manual.frame(0,166,manualColors,1000)==0&&manual.frame(1,166,manualColors,1000)==0,"manual black idle");
+    manual.press(0,3,1000);check(manual.frame(0,166,manualColors,1000)!=0&&manual.frame(1,166,manualColors,1000)==0,"manual kick L1");
+    manual.press(1,3,1001);check(manual.frame(1,166,manualColors,1001)!=0,"manual hat L2");
+    manual.release(0);check(manual.frame(0,166,manualColors,1002)==0&&manual.frame(1,166,manualColors,1002)!=0,"release one finger");
+    manual.release(1);check(manual.frame(1,166,manualColors,1003)==0,"release all immediate darkness");
+    manual.press(6,3,2000);check(manual.frame(0,166,manualColors,6000)>manual.frame(0,166,manualColors,2000),"build held grows");
+    manual.press(8,3,6100);check(manual.frame(0,166,manualColors,6100)==0,"manual blackout");manual.release(8);
+    check(manual.frame(0,166,manualColors,6200)!=0,"other held pad resumes");
+    manual.clear();check(manual.frame(0,166,manualColors,7000)==0&&manual.frame(1,166,manualColors,7000)==0,"cancel dark");
     System.out.println("Studio Engine tests passed");
   }
 }

@@ -1,0 +1,122 @@
+package com.bongobrygada.yn360control;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.MotionEvent;
+import android.widget.*;
+import java.util.Arrays;
+import java.util.Locale;
+
+/** Foreground-only manual controller. A closed or cancelled deck cannot emit new lit frames. */
+final class ManualPerformancePanel {
+    private final Activity activity;
+    private final BleLightController[] lamps;
+    private final int mask;
+    private final SharedPreferences prefs;
+    private final MusicReactiveController music;
+    private final Handler ui=new Handler(Looper.getMainLooper());
+    private final ManualPadEngine engine=new ManualPadEngine();
+    private final int[] colors=new int[9], last={-1,-1};
+    private final Button[] buttons=new Button[9];
+    private AlertDialog dialog;
+    private TextView state;
+    private int brightness;
+    private boolean running;
+    ManualPerformancePanel(Activity activity,BleLightController l1,BleLightController l2,int mask,SharedPreferences prefs,MusicReactiveController music,int brightness){
+        this.activity=activity;lamps=new BleLightController[]{l1,l2};this.mask=mask;
+        this.prefs=prefs;this.music=music;
+        this.brightness=Math.min(166,Math.max(20,prefs.getInt("manual_pad_brightness",brightness)));
+        for(int p=0;p<9;p++)colors[p]=music.getLivePadColor(p);
+    }
+    private int dp(int d){return Math.round(d*activity.getResources().getDisplayMetrics().density);}
+    private boolean ready(){
+        for(int i=0;i<2;i++)if((mask&(1<<i))!=0&&(!lamps[i].isReady()||!lamps[i].isUserEnabled()))return false;
+        return mask!=0;
+    }
+    void open(){
+        if(!ready())return;
+        running=true;
+        for(int i=0;i<2;i++)if((mask&(1<<i))!=0){
+            lamps[i].cancelPending();lamps[i].setAdaptivePacing(true);lamps[i].setModeRgb(0,0,0);last[i]=0;
+        }
+        LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setMotionEventSplittingEnabled(true);body.setPadding(dp(12),dp(10),dp(12),dp(8));
+        state=new TextView(activity);state.setText("MANUAL • AUTO OFF • mikrofon wyłączony");body.addView(state);
+        TextView tip=new TextView(activity);tip.setText("Dotknij / trzymaj. Puść = ciemność. KICK → L1, HI-HAT → L2 gdy wybrane OBIE.");body.addView(tip);
+        for(int row=0;row<3;row++){
+            LinearLayout strip=new LinearLayout(activity);strip.setOrientation(LinearLayout.HORIZONTAL);strip.setMotionEventSplittingEnabled(true);body.addView(strip);
+            for(int j=0;j<3;j++){
+                final int pad=row*3+j;Button b=new Button(activity);buttons[pad]=b;b.setAllCaps(false);b.setTextSize(12);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(0,0,0,0);b.setText(LivePadEngine.NAMES[pad]);style(pad);
+                strip.addView(b,new LinearLayout.LayoutParams(0,dp(72),1));
+                final int[] pointer={-1};
+                b.setOnTouchListener((v,e)->{
+                    int action=e.getActionMasked(),idx=e.getActionIndex();
+                    if(action==MotionEvent.ACTION_DOWN){
+                        pointer[0]=e.getPointerId(idx);v.setPressed(true);v.setAlpha(.65f);engine.press(pad,mask,SystemClock.uptimeMillis());render();return true;
+                    }
+                    if(action==MotionEvent.ACTION_CANCEL||(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP)&&e.getPointerId(idx)==pointer[0]){
+                        pointer[0]=-1;engine.release(pad);v.setPressed(false);v.setAlpha(1f);render();return true;
+                    }
+                    return true;
+                });
+                // Accessibility activation is a bounded single hit; actual touch stays strictly held.
+                b.setOnClickListener(v->{if(!running)return;engine.press(pad,mask,SystemClock.uptimeMillis());render();ui.postDelayed(()->{engine.release(pad);render();},220);});
+            }
+        }
+        TextView level=new TextView(activity);level.setText("Jasność: "+Math.round(brightness*100/255f)+"%");body.addView(level);
+        SeekBar slider=new SeekBar(activity);slider.setMax(166);slider.setProgress(brightness);body.addView(slider);
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar s,int progress,boolean user){brightness=progress;level.setText("Jasność: "+Math.round(progress*100/255f)+"%");if(user){prefs.edit().putInt("manual_pad_brightness",progress).apply();render();}}
+            public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}
+        });
+        Button edit=new Button(activity);edit.setAllCaps(false);edit.setText("Kolory padów");body.addView(edit);edit.setOnClickListener(v->{clearHeld();editColors();});
+        dialog=new AlertDialog.Builder(activity).setTitle("LIVE PERFORMANCE • MANUAL").setView(body).setPositiveButton("Zakończ",null).create();
+        dialog.setOnDismissListener(d->close());
+        dialog.setOnKeyListener((d,key,event)->{if(key==android.view.KeyEvent.KEYCODE_BACK){clearHeld();}return false;});
+        dialog.show();ui.post(tick);
+    }
+    private void style(int pad){
+        int c=pad==8?0xff303039:0xff000000|colors[pad];Button b=buttons[pad];b.setBackgroundTintList(ColorStateList.valueOf(c));
+        int l=((c>>16)&255)*299+((c>>8)&255)*587+(c&255)*114;b.setTextColor(l>145000?0xff15151b:0xffffffff);
+    }
+    private void editColors(){
+        new AlertDialog.Builder(activity).setTitle("Kolor pada").setItems(Arrays.copyOf(LivePadEngine.NAMES,8),(d,p)->{
+            EditText input=new EditText(activity);input.setSingleLine(true);input.setText(String.format(Locale.US,"#%06X",colors[p]));
+            new AlertDialog.Builder(activity).setTitle(LivePadEngine.NAMES[p]+" • HEX RGB").setView(input)
+                .setPositiveButton("Zapisz",(dd,w)->{
+                    String value=input.getText().toString().trim().replace("#","");
+                    if(!value.matches("[0-9a-fA-F]{6}")){Toast.makeText(activity,"Wpisz 6 znaków HEX",Toast.LENGTH_SHORT).show();return;}
+                    save(p,Integer.parseInt(value,16));
+                }).setNeutralButton("Domyślny",(dd,w)->save(p,LivePadEngine.DEFAULTS[p])).setNegativeButton("Anuluj",null).show();
+        }).setNegativeButton("Zamknij",null).show();
+    }
+    private void save(int p,int c){colors[p]=c;music.setLivePadColor(p,c);prefs.edit().putInt("live_pad_color_"+p,c).apply();style(p);}
+    private final Runnable tick=new Runnable(){public void run(){if(!running)return;render();if(running)ui.postDelayed(this,145);}};
+    private void clearHeld(){engine.clear();for(Button b:buttons)if(b!=null){b.setPressed(false);b.setAlpha(1f);}render();}
+    private void render(){
+        if(!running)return;
+        if(!ready()){close();Toast.makeText(activity,"Utracono połączenie • MANUAL zatrzymany",Toast.LENGTH_SHORT).show();return;}
+        long now=SystemClock.uptimeMillis();
+        for(int i=0;i<2;i++)if((mask&(1<<i))!=0){
+            int rgb=engine.frame(i,brightness,colors,now);
+            if(rgb==last[i])continue;
+            if(rgb==0)lamps[i].setModeRgb(0,0,0); // prioritise release; clear stale colour frames
+            else lamps[i].sceneRgb((rgb>>16)&255,(rgb>>8)&255,rgb&255);
+            last[i]=rgb;
+        }
+        if(state!=null){String s="AUTO OFF";for(int i=0;i<2;i++)if((mask&(1<<i))!=0)s+="  • L"+(i+1)+(last[i]==0?" ciemna":" aktywna");state.setText(s);}
+    }
+    void close(){
+        if(!running)return;
+        running=false;ui.removeCallbacksAndMessages(null);engine.clear();
+        for(int i=0;i<2;i++)if((mask&(1<<i))!=0){
+            lamps[i].cancelPending();lamps[i].setAdaptivePacing(false);
+            if(lamps[i].isReady()&&lamps[i].isUserEnabled())lamps[i].setModeRgb(0,0,0);
+        }
+        if(dialog!=null&&dialog.isShowing())dialog.dismiss();
+    }
+}
